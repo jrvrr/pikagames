@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -13,7 +13,7 @@ import { SorteosExpressService } from '../../service/sorteos-express.service';
   templateUrl: './sorteo-express-admin.component.html',
   styleUrl: './sorteo-express-admin.component.css'
 })
-export class SorteoExpressAdminComponent implements OnInit, OnDestroy {
+export class SorteoExpressAdminComponent implements OnInit {
   vista: 'lista' | 'wizard' = 'lista';
   cargando = false;
   sorteos: any[] = [];
@@ -24,31 +24,16 @@ export class SorteoExpressAdminComponent implements OnInit, OnDestroy {
   editandoId: string | null = null;
   sorteoActual: any = null;
 
-  // Configuración del sorteo
   titulo = '';
   descripcion = '';
   cantidadGanadores = 1;
   premioTitulo = 'Premio principal';
+  participantesTexto = '';
+  premiosTexto = 'Premio principal';
   programar = false;
   programadoPara = '';
-  criterio: 'comentarios' | 'likes' = 'comentarios';
-  modo: 'union' | 'ganadora' = 'union';
 
-  // Publicaciones
-  urls: string[] = [''];
-  limite = 500;
-  analizando = false;
   fuentes: any[] = [];
-  private pollHandle: any = null;
-  private pollIntentos = 0;
-
-  // Importación manual
-  manualFuenteId: string | null = null;
-  manualTexto = '';
-  manualLikes: number | null = null;
-  manualGuardando = false;
-
-  // Ganadores
   guardando = false;
   sorteando = false;
   forzar = false;
@@ -63,12 +48,6 @@ export class SorteoExpressAdminComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.cargarSorteos();
   }
-
-  ngOnDestroy(): void {
-    this.detenerPolling();
-  }
-
-  /* ======================= LISTA ======================= */
 
   cargarSorteos(): void {
     this.cargando = true;
@@ -121,15 +100,48 @@ export class SorteoExpressAdminComponent implements OnInit, OnDestroy {
     return conImagen?.imagen_url || null;
   }
 
+  participanteGanador(ganador: any): string {
+    const nombre = String(ganador?.nombre || ganador?.username || '');
+    if (ganador?.nombre && ganador.nombre === ganador.username) return nombre;
+    if (nombre.includes(' ')) return nombre;
+    return `@${ganador?.username || nombre}`;
+  }
+
   nombresGanadores(s: any): string {
     return (s.ganadores || [])
       .slice(0, 4)
-      .map((g: any) => `@${g.username}`)
+      .map((ganador: any) => this.participanteGanador(ganador))
       .join(' · ');
   }
 
+  get participantesIngresados(): string[] {
+    return this.parsearLista(this.participantesTexto, true, true);
+  }
+
+  get premiosIngresados(): string[] {
+    return this.parsearLista(this.premiosTexto, false);
+  }
+
+  private parsearLista(texto: string, deduplicar: boolean, quitarArroba = false): string[] {
+    const entradas = texto
+      .split(/[,\n;]+/)
+      .map((item) => {
+        const entrada = item.trim();
+        return quitarArroba ? entrada.replace(/^@/, '') : entrada;
+      })
+      .filter(Boolean);
+    if (!deduplicar) return entradas;
+
+    const vistos = new Set<string>();
+    return entradas.filter((item) => {
+      const clave = item.toLocaleLowerCase();
+      if (vistos.has(clave)) return false;
+      vistos.add(clave);
+      return true;
+    });
+  }
+
   nuevoSorteo(): void {
-    this.detenerPolling();
     this.editandoId = null;
     this.sorteoActual = null;
     this.paso = 1;
@@ -137,16 +149,16 @@ export class SorteoExpressAdminComponent implements OnInit, OnDestroy {
     this.descripcion = '';
     this.cantidadGanadores = 1;
     this.premioTitulo = 'Premio principal';
-    this.programar = false;
-    this.programadoPara = '';
-    this.criterio = 'comentarios';
-    this.modo = 'union';
-    this.urls = [''];
+    this.participantesTexto = '';
+    this.premiosTexto = 'Premio principal';
+    this.programar = true;
+    this.programadoPara = this.aInputLocal(
+      new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString()
+    );
     this.fuentes = [];
     this.ganadores = [];
     this.seed = '';
     this.forzar = false;
-    this.manualFuenteId = null;
     this.vista = 'wizard';
   }
 
@@ -159,9 +171,6 @@ export class SorteoExpressAdminComponent implements OnInit, OnDestroy {
         this.cargarEnFormulario(res.sorteo);
         this.vista = 'wizard';
         this.paso = res.sorteo.estado === 'finalizado' ? 3 : 2;
-        if (this.fuentes.some((f) => f.estado_extraccion === 'procesando')) {
-          this.iniciarPolling();
-        }
       },
       error: () => {
         this.cargando = false;
@@ -177,21 +186,31 @@ export class SorteoExpressAdminComponent implements OnInit, OnDestroy {
     this.descripcion = sorteo.descripcion || '';
     this.cantidadGanadores = sorteo.cantidad_ganadores || 1;
     this.premioTitulo = sorteo.premios?.[0]?.titulo || 'Premio principal';
-    this.criterio = sorteo.criterio_comparacion === 'likes' ? 'likes' : 'comentarios';
-    this.modo = sorteo.modo_participacion === 'ganadora' ? 'ganadora' : 'union';
+    this.premiosTexto = (sorteo.premios || [])
+      .flatMap((premio: any) => Array(Math.max(1, Number(premio.cantidad) || 1)).fill(premio.titulo))
+      .join('\n') || this.premioTitulo;
+    const participantesManuales = Array.isArray(sorteo.participantes_manuales)
+      ? sorteo.participantes_manuales
+      : [];
+    const participantes = participantesManuales.length
+      ? participantesManuales
+      : (sorteo.fuentes || []).flatMap((fuente: any) => fuente.participantes || []);
+    this.participantesTexto = participantes
+      .map((participante: any) => participante.nombre || participante.username || '')
+      .filter(Boolean)
+      .join('\n');
     this.programar = Boolean(sorteo.programado_para);
     this.programadoPara = sorteo.programado_para ? this.aInputLocal(sorteo.programado_para) : '';
     this.fuentes = sorteo.fuentes || [];
     this.ganadores = sorteo.ganadores || [];
     this.seed = sorteo.seed || '';
-    this.urls = [''];
     this.forzar = false;
   }
 
   eliminarSorteo(s: any): void {
     Swal.fire({
       title: '¿Eliminar sorteo express?',
-      text: `Se borrarán "${s.titulo}" y sus publicaciones analizadas. Esta acción no se puede deshacer.`,
+      text: `Se borrarán "${s.titulo}" y sus datos. Esta acción no se puede deshacer.`,
       icon: 'warning',
       showCancelButton: true,
       confirmButtonText: 'Sí, eliminar',
@@ -210,303 +229,44 @@ export class SorteoExpressAdminComponent implements OnInit, OnDestroy {
   }
 
   volverLista(): void {
-    this.detenerPolling();
     this.vista = 'lista';
     this.cargarSorteos();
   }
 
-  /* ======================= PASO 1 ======================= */
-
-  agregarUrl(): void {
-    if (this.urls.length >= 5) {
-      this.toastr.warning('Puedes analizar hasta 5 publicaciones por sorteo');
-      return;
-    }
-    this.urls.push('');
-  }
-
-  quitarUrl(index: number): void {
-    this.urls.splice(index, 1);
-    if (!this.urls.length) this.urls = [''];
-  }
-
-  private urlYaCargada(url: string): boolean {
-    const limpia = url.trim().replace(/\/+$/, '');
-    return this.fuentes.some((f: any) => (f.url || '').replace(/\/+$/, '') === limpia);
-  }
-
-  async analizarUrls(): Promise<void> {
-    const validas = this.urls.map((u) => u.trim()).filter(Boolean);
-    if (!validas.length) {
-      this.toastr.warning('Pega la URL de la publicación de Instagram o Facebook');
-      return;
-    }
-
-    this.analizando = true;
-
-    try {
-      if (this.editandoId) {
-        const nuevas = validas.filter((u) => !this.urlYaCargada(u));
-        if (!nuevas.length) {
-          this.toastr.info('Esas publicaciones ya están en el sorteo');
-          return;
-        }
-        for (const url of nuevas) {
-          const res: any = await firstValueFrom(this.service.agregarFuente(this.editandoId, url));
-          if (res?.fuente) this.reemplazarFuente(res.fuente, true);
-        }
-        this.urls = [''];
-      } else {
-        const res: any = await firstValueFrom(this.service.preview(validas, Number(this.limite) || 500));
-        this.fuentes = res.fuentes || [];
-      }
-
-      if (this.fuentes.some((f) => f.estado_extraccion === 'procesando')) {
-        this.iniciarPolling();
-      } else if (this.fuentes.every((f) => f.estado_extraccion === 'error')) {
-        this.toastr.warning('No se pudo extraer automáticamente. Puedes importar los comentarios a mano.');
-      }
-    } catch (error: any) {
-      this.toastr.error(error?.error?.error || 'No se pudieron analizar las URLs');
-    } finally {
-      this.analizando = false;
-    }
-  }
-
-  private iniciarPolling(): void {
-    this.detenerPolling();
-    this.pollIntentos = 0;
-    this.pollHandle = setInterval(() => this.refrescarExtracciones(), 3000);
-  }
-
-  private detenerPolling(): void {
-    if (this.pollHandle) {
-      clearInterval(this.pollHandle);
-      this.pollHandle = null;
-    }
-  }
-
-  private refrescarExtracciones(): void {
-    const pendientes = this.fuentes.filter((f) => f.estado_extraccion === 'procesando');
-    if (!pendientes.length) {
-      this.detenerPolling();
-      this.actualizarSorteoActual();
-      return;
-    }
-
-    this.pollIntentos += 1;
-    if (this.pollIntentos > 120) {
-      this.detenerPolling();
-      this.toastr.warning('La extracción está tardando demasiado. Puedes recargar o importar los comentarios a mano.');
-      return;
-    }
-
-    pendientes.forEach((fuente) => {
-      const peticion = this.editandoId
-        ? this.service.consultarFuente(this.editandoId, fuente.id)
-        : this.service.consultarPreview(fuente.id);
-
-      peticion.subscribe({
-        next: (res: any) => {
-          if (res?.fuente) this.reemplazarFuente(res.fuente);
-          if (!this.fuentes.some((f) => f.estado_extraccion === 'procesando')) {
-            this.detenerPolling();
-            this.actualizarSorteoActual();
-          }
-        },
-        error: () => {}
-      });
-    });
-  }
-
-  private reemplazarFuente(fuente: any, agregarSiNoExiste = false): void {
-    const index = this.fuentes.findIndex((f) => f.id === fuente.id);
-    if (index >= 0) {
-      this.fuentes[index] = { ...this.fuentes[index], ...fuente };
-    } else if (agregarSiNoExiste) {
-      this.fuentes.push(fuente);
-    }
-  }
-
-  private actualizarSorteoActual(): void {
-    if (!this.editandoId) return;
-    this.service.obtener(this.editandoId).subscribe({
-      next: (res: any) => {
-        if (!res?.sorteo) return;
-        this.sorteoActual = res.sorteo;
-        this.fuentes = res.sorteo.fuentes || this.fuentes;
-        this.ganadores = res.sorteo.ganadores || this.ganadores;
-      }
-    });
-  }
-
-  score(fuente: any): number {
-    return this.criterio === 'likes'
-      ? Number(fuente?.likes_count || 0)
-      : Number(fuente?.comentarios_count || 0);
-  }
-
-  get fuenteGanadora(): any {
-    if (!this.fuentes.length) return null;
-    return [...this.fuentes].sort((a, b) => this.score(b) - this.score(a))[0] || null;
-  }
-
-  barra(fuente: any): number {
-    const max = Math.max(...this.fuentes.map((f) => this.score(f)), 1);
-    return Math.max(4, Math.round((this.score(fuente) / max) * 100));
-  }
-
   get participantesTotales(): number {
-    return this.fuentes.reduce((acc, f) => acc + Number(f.participantes_count || 0), 0);
-  }
-
-  get totalComentarios(): number {
-    return this.fuentes.reduce((acc, f) => acc + Number(f.comentarios_count || 0), 0);
-  }
-
-  textoEstadoFuente(f: any): string {
-    if (f.estado_extraccion === 'procesando') return 'Extrayendo…';
-    if (f.estado_extraccion === 'listo') return 'Listo';
-    if (f.estado_extraccion === 'error') return 'Revisar';
-    return 'Pendiente';
-  }
-
-  async actualizarLikes(fuente: any): Promise<void> {
-    try {
-      const res: any = this.editandoId
-        ? await firstValueFrom(this.service.obtenerLikes(this.editandoId, fuente.id))
-        : await firstValueFrom(this.service.obtenerLikesPreview(fuente.id));
-      if (res?.fuente) this.reemplazarFuente(res.fuente);
-      this.toastr.success('Likes actualizados');
-    } catch (error: any) {
-      this.toastr.error(error?.error?.error || 'No se pudieron obtener los likes');
+    const manuales = this.participantesIngresados;
+    if (manuales.length || (this.editandoId && this.sorteoActual?.lista_cerrada)) {
+      return manuales.length;
     }
-  }
-
-  async reintentarFuente(fuente: any): Promise<void> {
-    try {
-      let actualizada: any = null;
-
-      if (this.editandoId) {
-        const res: any = await firstValueFrom(
-          this.service.extraerFuente(this.editandoId, fuente.id, Number(this.limite) || 500)
-        );
-        actualizada = res?.fuente;
-      } else {
-        const res: any = await firstValueFrom(
-          this.service.preview([fuente.url], Number(this.limite) || 500)
-        );
-        actualizada = res?.fuentes?.[0];
-        if (actualizada) {
-          this.fuentes = this.fuentes.filter(
-            (f) => f.id !== fuente.id && f.id !== actualizada.id && f.url !== actualizada.url
-          );
-        }
-      }
-
-      if (actualizada) this.reemplazarFuente(actualizada, true);
-      if (this.fuentes.some((f) => f.estado_extraccion === 'procesando')) {
-        this.iniciarPolling();
-      }
-    } catch (error: any) {
-      this.toastr.error(error?.error?.error || 'No se pudo reintentar la extracción');
-    }
-  }
-
-  abrirManual(fuente: any): void {
-    if (this.manualFuenteId === fuente.id) {
-      this.manualFuenteId = null;
-      return;
-    }
-    this.manualFuenteId = fuente.id;
-    this.manualLikes = fuente.likes_count;
-    this.manualTexto = (fuente.participantes || [])
-      .map((p: any) => p.username)
-      .join('\n');
-  }
-
-  async guardarManual(fuente: any): Promise<void> {
-    this.manualGuardando = true;
-    const payload = {
-      likes_count: this.manualLikes,
-      comentarios_manuales: this.manualTexto
-    };
-
-    try {
-      const res: any = this.editandoId
-        ? await firstValueFrom(this.service.actualizarFuente(this.editandoId, fuente.id, payload))
-        : await firstValueFrom(this.service.actualizarPreview(fuente.id, payload));
-      if (res?.fuente) this.reemplazarFuente(res.fuente);
-      this.manualFuenteId = null;
-      this.toastr.success('Comentarios guardados');
-    } catch (error: any) {
-      this.toastr.error(error?.error?.error || 'No se pudieron guardar los comentarios');
-    } finally {
-      this.manualGuardando = false;
-    }
-  }
-
-  quitarFuente(fuente: any): void {
-    if (!this.editandoId || !fuente.id) {
-      this.fuentes = this.fuentes.filter((f) => f.id !== fuente.id);
-      return;
-    }
-
-    Swal.fire({
-      title: '¿Quitar publicación?',
-      text: 'Se eliminarán del sorteo los comentarios extraídos de esta publicación.',
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonText: 'Sí, quitar',
-      cancelButtonText: 'Cancelar'
-    }).then((result) => {
-      if (!result.isConfirmed) return;
-      this.service.eliminarFuente(this.editandoId as string, fuente.id).subscribe({
-        next: () => {
-          this.fuentes = this.fuentes.filter((f) => f.id !== fuente.id);
-          this.toastr.success('Publicación quitada');
-        },
-        error: () => this.toastr.error('No se pudo quitar la publicación')
-      });
-    });
+    return this.fuentes.reduce((acc, fuente) => acc + Number(fuente.participantes_count || 0), 0);
   }
 
   irPaso2(): void {
-    if (!this.fuentes.length) {
-      this.toastr.warning('Analiza al menos una publicación antes de continuar');
+    if (!this.participantesIngresados.length) {
+      this.toastr.warning('Ingresa al menos un participante para continuar');
       return;
     }
-
-    const sinDatos = this.fuentes.every(
-      (f) => Number(f.participantes_count || 0) === 0
-    );
-
-    if (sinDatos) {
-      Swal.fire({
-        title: 'Sin comentarios todavía',
-        text: 'No hay comentarios importados. Puedes continuar y agregarlos después con la importación manual.',
-        icon: 'info',
-        showCancelButton: true,
-        confirmButtonText: 'Continuar',
-        cancelButtonText: 'Revisar'
-      }).then((result) => {
-        if (result.isConfirmed) this.paso = 2;
-      });
-      return;
-    }
-
     this.paso = 2;
   }
 
-  /* ======================= PASO 2 ======================= */
-
   async guardarConfiguracion(): Promise<void> {
+    const participantes = this.participantesIngresados;
+    const premios = this.premiosIngresados;
+    if (!participantes.length) {
+      this.toastr.warning('Ingresa al menos un participante');
+      this.paso = 1;
+      return;
+    }
     if (!this.titulo.trim()) {
       this.toastr.warning('Escribe un título para el sorteo');
       return;
     }
-    if (!this.cantidadGanadores || this.cantidadGanadores < 1) {
-      this.toastr.warning('El número de ganadores debe ser mayor a 0');
+    if (!premios.length) {
+      this.toastr.warning('Ingresa al menos un premio');
+      return;
+    }
+    if (premios.length > participantes.length) {
+      this.toastr.warning('No puede haber más premios que participantes');
       return;
     }
     if (this.programar && !this.programadoPara) {
@@ -515,37 +275,34 @@ export class SorteoExpressAdminComponent implements OnInit, OnDestroy {
     }
 
     this.guardando = true;
-    const premio = this.premioTitulo.trim() || 'Premio principal';
+    const estabaEditando = Boolean(this.editandoId);
+    this.cantidadGanadores = premios.length;
+    this.premioTitulo = premios[0];
 
-    const payload: any = {
+    const payload = {
       titulo: this.titulo.trim(),
       descripcion: this.descripcion.trim(),
-      cantidad_ganadores: Number(this.cantidadGanadores),
-      premio_titulo: premio,
-      premios: [{ titulo: premio, cantidad: Number(this.cantidadGanadores) }],
-      criterio_comparacion: this.criterio,
-      modo_participacion: this.modo,
+      cantidad_ganadores: this.cantidadGanadores,
+      premio_titulo: this.premioTitulo,
+      premios: premios.map((titulo) => ({ titulo, cantidad: 1 })),
+      participantes_manuales: participantes.map((nombre) => ({
+        username: nombre,
+        nombre,
+        texto: 'Lista manual'
+      })),
       programado_para: this.programar && this.programadoPara
         ? new Date(this.programadoPara).toISOString()
         : null
     };
 
     try {
-      let res: any;
+      const res: any = estabaEditando
+        ? await firstValueFrom(this.service.editar(this.editandoId as string, payload))
+        : await firstValueFrom(this.service.crear(payload));
 
-      if (this.editandoId) {
-        res = await firstValueFrom(this.service.editar(this.editandoId, payload));
-      } else {
-        payload.fuente_ids = this.fuentes.map((f) => f.id).filter(Boolean);
-        res = await firstValueFrom(this.service.crear(payload));
-      }
+      if (res?.sorteo) this.cargarEnFormulario(res.sorteo);
 
-      if (res?.sorteo) {
-        this.cargarEnFormulario(res.sorteo);
-        this.sorteoActual = res.sorteo;
-      }
-
-      this.toastr.success(this.editandoId ? 'Sorteo actualizado' : 'Sorteo express creado');
+      this.toastr.success(estabaEditando ? 'Sorteo actualizado' : 'Sorteo express creado');
       this.paso = 3;
       this.cargarSorteos();
     } catch (error: any) {
@@ -560,8 +317,6 @@ export class SorteoExpressAdminComponent implements OnInit, OnDestroy {
     return new Date(this.sorteoActual.programado_para).getTime() > Date.now();
   }
 
-  /* ======================= PASO 3 ======================= */
-
   obtenerGanadores(): void {
     if (!this.editandoId) {
       this.toastr.warning('Primero guarda la configuración del sorteo');
@@ -575,10 +330,8 @@ export class SorteoExpressAdminComponent implements OnInit, OnDestroy {
     }
 
     Swal.fire({
-      title: '¿Obtener ganadores?',
-      html: `Se elegirán <b>${this.cantidadGanadores}</b> ganador(es) entre <b>${this.participantesTotales}</b> participantes.<br><br>
-             Participantes: <b>${this.modo === 'union' ? 'Todos los participantes, sin repetir usuarios' : 'Solo quienes participaron en la publicación principal'}</b><br>
-             Publicación principal: <b>la que tenga más ${this.criterio === 'likes' ? 'likes' : 'comentarios'}</b>`,
+      title: '¿Sortear premios?',
+      html: `Se elegirán <b>${this.cantidadGanadores}</b> ganador(es) entre <b>${this.participantesTotales}</b> participantes de la lista cerrada.`,
       icon: 'question',
       showCancelButton: true,
       confirmButtonText: 'Sí, sortear',
@@ -635,7 +388,7 @@ export class SorteoExpressAdminComponent implements OnInit, OnDestroy {
 
   copiarGanadores(): void {
     const texto = this.ganadores
-      .map((g) => `${g.posicion}. @${g.username} — ${g.premio}`)
+      .map((ganador) => `${ganador.posicion}. ${this.participanteGanador(ganador)} — ${ganador.premio}`)
       .join('\n');
 
     if (navigator.clipboard?.writeText) {
@@ -646,15 +399,6 @@ export class SorteoExpressAdminComponent implements OnInit, OnDestroy {
     } else {
       this.toastr.info(texto);
     }
-  }
-
-  get resumenParticipantes(): string {
-    if (this.modo === 'ganadora' && this.fuenteGanadora) {
-      return `Solo participantes de la publicación principal (${this.score(this.fuenteGanadora)} ${
-        this.criterio === 'likes' ? 'likes' : 'comentarios'
-      })`;
-    }
-    return `Participantes de las ${this.fuentes.length} publicaciones combinadas, sin usuarios repetidos`;
   }
 
   private aInputLocal(iso: string): string {

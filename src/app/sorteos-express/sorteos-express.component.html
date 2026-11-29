@@ -16,19 +16,22 @@
         class="express-cover"
         [style.background-image]="portada(s) ? 'url(' + portada(s) + ')' : null"
         [class.no-image]="!portada(s)">
-        <span class="express-status" [ngClass]="'st-' + s.estado">{{ estadoTexto(s.estado) }}</span>
-        <span class="express-count">{{ s.total_fuentes }} publicación(es)</span>
+        <span class="express-status" [ngClass]="'st-' + s.estado">{{ estadoTexto(s.estado, s.lista_cerrada) }}</span>
+        <span class="express-count">{{ s.lista_cerrada ? 'Lista cerrada' : (s.total_fuentes + ' publicación(es)') }}</span>
       </div>
 
       <div class="express-body">
         <h2>{{ s.titulo }}</h2>
-        <p class="express-desc">{{ s.descripcion || 'Sorteo especial de nuestras redes sociales.' }}</p>
+        <p class="express-desc">{{ s.descripcion || (s.lista_cerrada ? 'Sorteo con lista de participantes cerrada.' : 'Sorteo especial de nuestras redes sociales.') }}</p>
 
         <div class="express-meta">
           <span *ngIf="cuentaPrincipal(s)" class="meta-item">
             <span class="material-icons">alternate_email</span> {{ cuentaPrincipal(s) }}
           </span>
-          <span class="meta-item">
+          <span class="meta-item" *ngIf="s.lista_cerrada">
+            <span class="material-icons">groups</span> {{ s.participantes_total }} participantes
+          </span>
+          <span class="meta-item" *ngIf="!s.lista_cerrada">
             <span class="material-icons">forum</span> {{ s.comentarios_total }} comentarios
           </span>
           <span class="meta-item">
@@ -38,6 +41,7 @@
 
         <div class="express-schedule" *ngIf="s.programado_para">
           <span class="material-icons">schedule</span>
+          {{ s.lista_cerrada ? (s.estado === 'programado' ? 'Se publica' : 'Publicado el') : 'Programado para' }}
           {{ s.programado_para | date:'dd/MM/yyyy HH:mm' }}
         </div>
 
@@ -50,10 +54,11 @@
         <div class="express-actions">
           <button
             class="brutal-btn action-primary"
-            *ngIf="s.estado !== 'finalizado' && s.estado !== 'cerrado'"
+            *ngIf="!s.lista_cerrada && s.estado !== 'finalizado' && s.estado !== 'cerrado'"
             (click)="abrirParticipar(s)">
             Quiero participar
           </button>
+          <span class="closed-list-note" *ngIf="s.lista_cerrada">Participantes definidos por el organizador</span>
 
           <button
             class="brutal-btn action-winners"
@@ -163,7 +168,7 @@
           {{ (g.nombre || g.username || '?').substring(0, 1).toUpperCase() }}
         </span>
         <div class="pub-info">
-          <strong>&#64;{{ g.username }}</strong>
+          <strong>{{ participanteGanador(g) }}</strong>
           <span>{{ g.nombre }}</span>
         </div>
         <span class="pub-prize">{{ g.premio }}</span>

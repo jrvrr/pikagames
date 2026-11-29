@@ -255,6 +255,12 @@
   text-transform: none;
 }
 
+.closed-list-note {
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
 .action-primary {
   background: #22c55e !important;
   color: #06240f !important;

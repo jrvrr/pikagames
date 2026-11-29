@@ -62,10 +62,10 @@ export class SorteosExpressComponent implements OnInit, OnDestroy {
     });
   }
 
-  estadoTexto(estado: string): string {
+  estadoTexto(estado: string, listaCerrada = false): string {
     switch (estado) {
       case 'activo':
-        return 'Participa ahora';
+        return listaCerrada ? 'Publicado' : 'Participa ahora';
       case 'programado':
         return 'Programado';
       case 'finalizado':
@@ -92,6 +92,10 @@ export class SorteosExpressComponent implements OnInit, OnDestroy {
   }
 
   abrirParticipar(s: any): void {
+    if (s.lista_cerrada) {
+      this.toastr.info('La lista de participantes ya está cerrada');
+      return;
+    }
     if (s.estado === 'finalizado' || s.estado === 'cerrado') {
       this.toastr.info('Este sorteo ya terminó');
       return;
@@ -169,7 +173,7 @@ export class SorteosExpressComponent implements OnInit, OnDestroy {
 
   copiarGanadores(s: any): void {
     const texto = (s.ganadores || [])
-      .map((g: any) => `${g.posicion}. @${g.username} — ${g.premio}`)
+      .map((g: any) => `${g.posicion}. ${this.participanteGanador(g)} — ${g.premio}`)
       .join('\n');
 
     if (navigator.clipboard?.writeText) {
@@ -178,5 +182,12 @@ export class SorteosExpressComponent implements OnInit, OnDestroy {
         () => this.toastr.error('No se pudo copiar')
       );
     }
+  }
+
+  participanteGanador(ganador: any): string {
+    const nombre = String(ganador?.nombre || ganador?.username || '');
+    if (ganador?.nombre && ganador.nombre === ganador.username) return nombre;
+    if (nombre.includes(' ')) return nombre;
+    return `@${ganador?.username || nombre}`;
   }
 }

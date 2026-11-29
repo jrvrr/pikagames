@@ -547,6 +547,31 @@
   font-size: 0.9rem;
 }
 
+.step-title {
+  margin: 0 0 6px;
+  color: #0f172a;
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.participant-list-input {
+  min-height: 190px;
+  resize: vertical;
+}
+
+.list-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #64748b;
+  font-size: 0.82rem;
+}
+
+.list-count strong {
+  color: #166534;
+  font-size: 0.95rem;
+}
+
 /* ============================ Paso 1 ============================ */
 
 .url-list {
@@ -1215,6 +1240,38 @@
 
 .schedule-input {
   max-width: 230px;
+}
+
+.schedule-config {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px;
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.schedule-config > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.schedule-config strong {
+  color: #0f172a;
+  font-size: 0.88rem;
+}
+
+.schedule-config > div span {
+  color: #64748b;
+  font-size: 0.78rem;
+}
+
+.strip-divider {
+  color: #94a3b8;
 }
 
 .participants-strip {
