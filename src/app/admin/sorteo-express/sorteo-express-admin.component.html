@@ -99,13 +99,13 @@
   <div class="wizard-card">
     <div class="wizard-steps">
       <div class="wizard-progress" [style.width.%]="paso === 1 ? 33 : (paso === 2 ? 66 : 100)"></div>
-      <button class="wizard-step" [class.active]="paso === 1" [class.done]="paso > 1" (click)="paso = 1">
+      <button class="wizard-step" [class.active]="paso === 1" [class.done]="paso > 1" [disabled]="soloVerGanadores" (click)="navegarPaso(1)">
         <span class="step-dot">1</span> Participantes
       </button>
-      <button class="wizard-step" [class.active]="paso === 2" [class.done]="paso > 2" (click)="participantesIngresados.length && (paso = 2)">
+      <button class="wizard-step" [class.active]="paso === 2" [class.done]="paso > 2" [disabled]="soloVerGanadores || !participantesIngresados.length" (click)="navegarPaso(2)">
         <span class="step-dot">2</span> Configura el sorteo
       </button>
-      <button class="wizard-step" [class.active]="paso === 3" (click)="editandoId && (paso = 3)">
+      <button class="wizard-step" [class.active]="paso === 3" (click)="navegarPaso(3)">
         <span class="step-dot">3</span> Obtén ganadores
       </button>
     </div>
@@ -373,7 +373,7 @@
       </div>
 
       <div class="wizard-actions">
-        <button class="btn-secondary btn-lg" (click)="paso = 1">
+        <button class="btn-secondary btn-lg" (click)="navegarPaso(1)">
           <span class="material-icons">arrow_back</span> Atrás
         </button>
         <button class="btn-primary btn-lg" (click)="guardarConfiguracion()" [disabled]="guardando">
@@ -400,7 +400,7 @@
         <div class="summary-card">
           <span class="material-icons">schedule</span>
           <strong>{{ sorteoActual?.programado_para ? (sorteoActual.programado_para | date:'dd/MM HH:mm') : 'Ahora' }}</strong>
-          <span>{{ fechaProgramadaFutura ? 'publicación programada' : 'publicado' }}</span>
+          <span>{{ ganadores.length ? 'ganadores publicados' : (fechaProgramadaFutura ? 'publicación programada' : 'esperando resultado') }}</span>
         </div>
       </div>
 
@@ -409,25 +409,21 @@
         <p>
           El sorteo se publicará el
           <strong>{{ sorteoActual?.programado_para | date:'dd/MM/yyyy HH:mm' }}</strong>.
-          Podrás elegir los ganadores a partir de esa hora.
+          Los ganadores se elegirán y publicarán automáticamente al llegar esa hora.
         </p>
       </div>
-
-      <label class="force-row" *ngIf="fechaProgramadaFutura">
-        <input type="checkbox" [(ngModel)]="forzar"> Permitir sortear antes de la fecha programada
-      </label>
 
       <div class="winners-panel" *ngIf="ganadores.length">
         <div class="winners-head">
           <div>
-            <h3>🎉 Ganadores</h3>
+            <h3>Ganadores</h3>
             <p *ngIf="seed">Semilla de verificación: <code>{{ seed }}</code></p>
           </div>
           <div class="winners-head-actions">
             <button class="chip-btn" (click)="copiarGanadores()">
               <span class="material-icons">content_copy</span> Copiar
             </button>
-            <button class="chip-btn danger" (click)="reiniciarSorteo()">
+            <button class="chip-btn danger" *ngIf="!soloVerGanadores" (click)="reiniciarSorteo()">
               <span class="material-icons">restart_alt</span> Reiniciar
             </button>
           </div>
@@ -444,11 +440,23 @@
         </div>
       </div>
 
-      <div class="draw-cta" *ngIf="!ganadores.length">
-        <button class="slot-machine-btn" (click)="obtenerGanadores()" [disabled]="sorteando">
-          <img src="file:///C:/Users/jerry/.gemini/antigravity/brain/6adc3edb-1257-4770-ac30-9a58a5cf18d0/.user_uploaded/media_1796017176640_5ca6fb89.png" alt="Slot machine" style="width:24px;height:24px;"/>
-        </button>
+      <div class="draw-cta" *ngIf="!ganadores.length && sorteoActual?.programado_para">
+        <span class="material-icons">{{ sorteando ? 'hourglass_top' : 'schedule' }}</span>
+        <h3>{{ sorteando ? 'Sorteando ganadores…' : (fechaProgramadaFutura ? 'Sorteo programado' : 'Resultado pendiente') }}</h3>
+        <p *ngIf="fechaProgramadaFutura">
+          Los ganadores se elegirán y publicarán automáticamente el
+          <strong>{{ sorteoActual.programado_para | date:'dd/MM/yyyy HH:mm' }}</strong>.
+        </p>
+        <p *ngIf="!fechaProgramadaFutura && !errorSorteoAutomatico">
+          La hora programada llegó. El resultado aparecerá aquí automáticamente.
+        </p>
+        <div class="field-error" *ngIf="errorSorteoAutomatico">
+          <span class="material-icons">error</span>
+          <span>{{ errorSorteoAutomatico }} Se volverá a intentar automáticamente.</span>
+        </div>
+      </div>
 
+      <div class="draw-cta" *ngIf="!ganadores.length && !sorteoActual?.programado_para">
         <span class="material-icons">casino</span>
         <h3>Todo listo para sortear</h3>
         <p>Se elegirá un ganador por premio entre {{ participantesTotales }} participantes. Los ganadores quedarán guardados.</p>
@@ -459,7 +467,7 @@
       </div>
 
       <div class="wizard-actions">
-        <button class="btn-secondary" (click)="paso = 2">Atrás</button>
+        <button class="btn-secondary" *ngIf="!soloVerGanadores" (click)="navegarPaso(2)">Atrás</button>
         <button class="btn-secondary" (click)="volverLista()">Ir a la lista</button>
       </div>
     </div>

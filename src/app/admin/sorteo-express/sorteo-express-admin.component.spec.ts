@@ -22,4 +22,16 @@ describe('SorteoExpressAdminComponent manual lists', () => {
 
     expect(component.premiosIngresados).toEqual(['Consola', 'Tarjeta de regalo', 'Consola']);
   });
+
+  it('keeps finalized raffles on the winners step', () => {
+    component.sorteoActual = { estado: 'finalizado' };
+    component.ganadores = [{ username: 'ganador' }];
+    component.paso = 3;
+
+    component.navegarPaso(1);
+    component.navegarPaso(2);
+
+    expect(component.paso).toBe(3);
+    expect(component.soloVerGanadores).toBeTrue();
+  });
 });

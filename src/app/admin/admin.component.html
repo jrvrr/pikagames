@@ -950,7 +950,7 @@
             <span class="val">${{ statsBoletosUsuario.invertido | number:'1.2-2' }}</span>
           </div>
           <div class="stat-chip winner" *ngIf="statsBoletosUsuario.premios > 0">
-            <span class="label">🏆 Premios Ganados</span>
+            <span class="label">Premios Ganados</span>
             <span class="val">{{ statsBoletosUsuario.premios }}</span>
           </div>
         </div>
@@ -998,7 +998,7 @@
               RESERVADOS ({{ statsBoletosUsuario.reservados }})
             </button>
             <button class="filter-tab winner" [class.active]="filtroBoletoEstado === 'ganadores'" (click)="filtroBoletoEstado = 'ganadores'">
-              🏆 GANADORES ({{ statsBoletosUsuario.premios }})
+              GANADORES ({{ statsBoletosUsuario.premios }})
             </button>
           </div>
 
@@ -1055,7 +1055,7 @@
                   <td>
                     <div *ngIf="b.esGanador" class="winner-badge-cell">
                       <span class="material-icons glow">emoji_events</span>
-                      <span class="prize-title">🏆 {{ b.premioGanado }}</span>
+                      <span class="prize-title"> {{ b.premioGanado }}</span>
                     </div>
                     <div *ngIf="!b.esGanador" class="no-winner-cell">
                       <span *ngIf="b.rifaEstado === 'activa'" class="in-play-text">🎯 En juego</span>
@@ -1147,7 +1147,7 @@
 
             <div class="winners-cards-grid">
               <div class="winner-card-item" *ngFor="let g of rifaDetalleSeleccionada.ganadores">
-                <div class="winner-trophy-icon">🏆</div>
+                <div class="winner-trophy-icon"></div>
                 <div class="winner-card-info">
                   <span class="winner-prize-title">🎁 {{ g.premio }}</span>
                   <div class="winner-ticket-num">🎟️ Boleto: #{{ g.numero_boleto }}</div>

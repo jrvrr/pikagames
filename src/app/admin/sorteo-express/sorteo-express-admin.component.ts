@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -18,7 +18,7 @@ export interface PremioItem {
   templateUrl: './sorteo-express-admin.component.html',
   styleUrl: './sorteo-express-admin.component.css'
 })
-export class SorteoExpressAdminComponent implements OnInit {
+export class SorteoExpressAdminComponent implements OnInit, OnDestroy {
   vista: 'lista' | 'wizard' = 'lista';
   cargando = false;
   sorteos: any[] = [];
@@ -49,9 +49,11 @@ export class SorteoExpressAdminComponent implements OnInit {
   fuentes: any[] = [];
   guardando = false;
   sorteando = false;
-  forzar = false;
   ganadores: any[] = [];
   seed = '';
+  errorSorteoAutomatico = '';
+  private sorteoPoll: ReturnType<typeof setInterval> | null = null;
+  private ultimoIntentoAutomatico = 0;
 
   constructor(
     private service: SorteosExpressService,
@@ -60,6 +62,11 @@ export class SorteoExpressAdminComponent implements OnInit {
 
   ngOnInit(): void {
     this.cargarSorteos();
+    this.sorteoPoll = setInterval(() => this.intentarSortearProgramado(), 15000);
+  }
+
+  ngOnDestroy(): void {
+    if (this.sorteoPoll) clearInterval(this.sorteoPoll);
   }
 
   cargarSorteos(): void {
@@ -310,7 +317,8 @@ export class SorteoExpressAdminComponent implements OnInit {
     this.fuentes = [];
     this.ganadores = [];
     this.seed = '';
-    this.forzar = false;
+    this.errorSorteoAutomatico = '';
+    this.ultimoIntentoAutomatico = 0;
     this.vista = 'wizard';
   }
 
@@ -322,7 +330,8 @@ export class SorteoExpressAdminComponent implements OnInit {
         if (!res?.sorteo) return;
         this.cargarEnFormulario(res.sorteo);
         this.vista = 'wizard';
-        this.paso = res.sorteo.estado === 'finalizado' ? 3 : 2;
+        this.paso = this.soloVerGanadores || res.sorteo.programado_para ? 3 : 2;
+        this.intentarSortearProgramado();
       },
       error: () => {
         this.cargando = false;
@@ -375,7 +384,8 @@ export class SorteoExpressAdminComponent implements OnInit {
     this.fuentes = sorteo.fuentes || [];
     this.ganadores = sorteo.ganadores || [];
     this.seed = sorteo.seed || '';
-    this.forzar = false;
+    this.errorSorteoAutomatico = '';
+    this.ultimoIntentoAutomatico = 0;
   }
 
   eliminarSorteo(s: any): void {
@@ -412,7 +422,18 @@ export class SorteoExpressAdminComponent implements OnInit {
     return this.fuentes.reduce((acc, fuente) => acc + Number(fuente.participantes_count || 0), 0);
   }
 
+  get soloVerGanadores(): boolean {
+    return this.sorteoActual?.estado === 'finalizado' || this.ganadores.length > 0;
+  }
+
+  navegarPaso(paso: 1 | 2 | 3): void {
+    if (this.soloVerGanadores && paso !== 3) return;
+    if (paso === 3 && !this.editandoId) return;
+    this.paso = paso;
+  }
+
   irPaso2(): void {
+    if (this.soloVerGanadores) return;
     this.errorParticipantes = '';
     if (!this.participantesIngresados.length) {
       this.errorParticipantes = 'Ingresa al menos un participante para continuar';
@@ -423,6 +444,11 @@ export class SorteoExpressAdminComponent implements OnInit {
   }
 
   async guardarConfiguracion(): Promise<void> {
+    if (this.soloVerGanadores) {
+      this.toastr.error('Esta rifa ya finalizó y solo se pueden consultar sus ganadores.');
+      return;
+    }
+
     this.errorTitulo = '';
     this.errorParticipantes = '';
     this.errorPremios = '';
@@ -493,7 +519,7 @@ export class SorteoExpressAdminComponent implements OnInit {
         if (!this.programar) {
           try {
             const drawRes: any = await firstValueFrom(
-              this.service.obtenerGanadores(res.sorteo.id, { forzar: true })
+              this.service.obtenerGanadores(res.sorteo.id)
             );
             if (drawRes?.ganadores) {
               this.ganadores = drawRes.ganadores;
@@ -519,6 +545,44 @@ export class SorteoExpressAdminComponent implements OnInit {
     return new Date(this.sorteoActual.programado_para).getTime() > Date.now();
   }
 
+  private async intentarSortearProgramado(): Promise<void> {
+    const sorteoId = this.editandoId;
+    const fechaProgramada = this.sorteoActual?.programado_para
+      ? new Date(this.sorteoActual.programado_para).getTime()
+      : NaN;
+    if (
+      this.vista !== 'wizard' ||
+      this.paso !== 3 ||
+      !sorteoId ||
+      !Number.isFinite(fechaProgramada) ||
+      fechaProgramada > Date.now() ||
+      this.ganadores.length ||
+      this.sorteando ||
+      Date.now() - this.ultimoIntentoAutomatico < 60000
+    ) {
+      return;
+    }
+
+    this.ultimoIntentoAutomatico = Date.now();
+    this.sorteando = true;
+    this.errorSorteoAutomatico = '';
+    try {
+      const res: any = await firstValueFrom(this.service.obtenerGanadores(sorteoId));
+      this.ganadores = res.ganadores || [];
+      this.seed = res.seed || '';
+      if (res.sorteo) this.sorteoActual = res.sorteo;
+      if (!this.ganadores.length) {
+        throw new Error('La API no devolvió ganadores para el sorteo.');
+      }
+      this.cargarSorteos();
+    } catch (error: any) {
+      this.errorSorteoAutomatico =
+        error?.error?.error || error?.message || 'No se pudieron cargar los ganadores.';
+    } finally {
+      this.sorteando = false;
+    }
+  }
+
   obtenerGanadores(): void {
     if (!this.editandoId) {
       this.toastr.warning('Primero guarda la configuración del sorteo');
@@ -537,7 +601,7 @@ export class SorteoExpressAdminComponent implements OnInit {
       if (!result.isConfirmed) return;
 
       this.sorteando = true;
-      this.service.obtenerGanadores(this.editandoId as string, { forzar: true }).subscribe({
+      this.service.obtenerGanadores(this.editandoId as string).subscribe({
         next: (res: any) => {
           this.sorteando = false;
           this.ganadores = res.ganadores || [];
@@ -555,7 +619,7 @@ export class SorteoExpressAdminComponent implements OnInit {
   }
 
   reiniciarSorteo(): void {
-    if (!this.editandoId) return;
+    if (!this.editandoId || this.soloVerGanadores) return;
 
     Swal.fire({
       title: '¿Reiniciar sorteo?',

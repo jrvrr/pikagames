@@ -536,6 +536,17 @@
   color: #047857;
 }
 
+.wizard-step:disabled {
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.wizard-step:disabled .step-dot {
+  background: #e2e8f0;
+  color: #94a3b8;
+  box-shadow: none;
+}
+
 .wizard-body {
   padding: 26px 30px 30px;
   display: flex;
@@ -1970,7 +1981,9 @@
 }
 
 .schedule-input {
-  max-width: 230px;
+  width: 100%;
+  max-width: 360px;
+  min-width: 0;
 }
 
 .schedule-config {
@@ -2075,16 +2088,6 @@
   font-size: 1.05rem;
   color: #92400e;
   line-height: 1.5;
-}
-
-.force-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.98rem;
-  color: #475569;
-  font-weight: 700;
-  cursor: pointer;
 }
 
 .winners-panel {
