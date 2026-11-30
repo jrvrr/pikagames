@@ -146,13 +146,28 @@
 
     <div class="slot-reveal" *ngIf="revelandoGanadores">
       <span class="slot-kicker">PREPARANDO EL RESULTADO</span>
-      <div class="slot-machine" aria-label="Sorteando ganadores">
-        <div class="slot-screen">
-          <span class="slot-symbol slot-symbol-1">🎁</span>
-          <span class="slot-symbol slot-symbol-2">🎮</span>
-          <span class="slot-symbol slot-symbol-3">🏆</span>
+      <div class="winner-machine" aria-label="Tragamonedas dorada sorteando ganadores">
+        <img src="/tragamoneda.png" alt="Tragamonedas dorada" class="winner-machine-img" />
+        <div class="winner-reels" aria-hidden="true">
+          <div class="winner-reel-window">
+            <div class="winner-reel-strip">
+              <span>🎁</span><span>🎮</span><span>🏆</span><span>🍒</span>
+              <span>🎁</span><span>🎮</span><span>🏆</span><span>🍒</span>
+            </div>
+          </div>
+          <div class="winner-reel-window">
+            <div class="winner-reel-strip winner-reel-strip-2">
+              <span>💎</span><span>⭐</span><span>🎁</span><span>🔔</span>
+              <span>💎</span><span>⭐</span><span>🎁</span><span>🔔</span>
+            </div>
+          </div>
+          <div class="winner-reel-window">
+            <div class="winner-reel-strip winner-reel-strip-3">
+              <span>🏆</span><span>🍋</span><span>🎮</span><span>💎</span>
+              <span>🏆</span><span>🍋</span><span>🎮</span><span>💎</span>
+            </div>
+          </div>
         </div>
-        <div class="slot-lever"></div>
       </div>
       <h2>Sorteando...</h2>
       <p>Revelando a los ganadores de <strong>{{ verGanadores.titulo }}</strong></p>
