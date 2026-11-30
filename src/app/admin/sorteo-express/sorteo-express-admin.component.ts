@@ -6,6 +6,11 @@ import { ToastrService } from 'ngx-toastr';
 import Swal from 'sweetalert2';
 import { SorteosExpressService } from '../../service/sorteos-express.service';
 
+export interface PremioItem {
+  titulo: string;
+  cantidad: number;
+}
+
 @Component({
   selector: 'app-sorteo-express-admin',
   standalone: true,
@@ -29,9 +34,17 @@ export class SorteoExpressAdminComponent implements OnInit {
   cantidadGanadores = 1;
   premioTitulo = 'Premio principal';
   participantesTexto = '';
-  premiosTexto = 'Premio principal';
+  premiosTexto = '';
   programar = false;
   programadoPara = '';
+
+  premios: PremioItem[] = [{ titulo: '', cantidad: 1 }];
+  nuevoParticipante = '';
+
+  errorFecha = '';
+  errorTitulo = '';
+  errorParticipantes = '';
+  errorPremios = '';
 
   fuentes: any[] = [];
   guardando = false;
@@ -118,12 +131,145 @@ export class SorteoExpressAdminComponent implements OnInit {
     return this.parsearLista(this.participantesTexto, true, true);
   }
 
-  get premiosIngresados(): string[] {
-    return this.parsearLista(this.premiosTexto, false);
+  get totalEntradas(): number {
+    return this.participantesTexto
+      .split(/[,\n;]+/)
+      .map((item) => item.trim())
+      .filter(Boolean).length;
+  }
+
+  get totalDuplicados(): number {
+    return Math.max(0, this.totalEntradas - this.participantesIngresados.length);
+  }
+
+  agregarNuevoParticipante(): void {
+    const entrada = (this.nuevoParticipante || '').trim().replace(/^@/, '');
+    if (!entrada) {
+      this.toastr.info('Escribe un nombre o usuario para agregar');
+      return;
+    }
+
+    const existentes = this.participantesIngresados;
+    if (existentes.some((p) => p.toLowerCase() === entrada.toLowerCase())) {
+      this.toastr.warning(`"${entrada}" ya está en la lista.`);
+      return;
+    }
+
+    if (this.participantesTexto.trim()) {
+      this.participantesTexto = this.participantesTexto.trim() + '\n' + entrada;
+    } else {
+      this.participantesTexto = entrada;
+    }
+    this.nuevoParticipante = '';
+    this.errorParticipantes = '';
+    this.toastr.success(`Participante añadido`);
+  }
+
+  eliminarParticipante(nombre: string): void {
+    const filtrados = this.participantesIngresados.filter(
+      (p) => p.toLowerCase() !== nombre.toLowerCase()
+    );
+    this.participantesTexto = filtrados.join('\n');
+  }
+
+  limpiarNumeracion(): void {
+    if (!this.participantesTexto.trim()) return;
+    const lineas = this.participantesTexto.split('\n');
+    const limpias = lineas.map((linea) => {
+      return linea.replace(/^(\s*[\d]+[\.\)\-\:\s]+|[\•\-\*\>]\s*)/, '').trim();
+    });
+    this.participantesTexto = limpias.filter(Boolean).join('\n');
+    this.toastr.success('Numeración y viñetas eliminadas');
+  }
+
+  limpiarDuplicados(): void {
+    const unicos = this.participantesIngresados;
+    this.participantesTexto = unicos.join('\n');
+    this.toastr.success('Duplicados removidos');
+  }
+
+  vaciarLista(): void {
+    this.participantesTexto = '';
+    this.nuevoParticipante = '';
+    this.errorParticipantes = '';
+  }
+
+  agregarPremio(): void {
+    const num = this.premios.length + 1;
+    this.premios.push({ titulo: `Premio #${num}`, cantidad: 1 });
+    this.errorPremios = '';
+  }
+
+  eliminarPremio(index: number): void {
+    if (this.premios.length <= 1) {
+      this.toastr.info('Debe haber al menos un premio configurado');
+      return;
+    }
+    this.premios.splice(index, 1);
+  }
+
+  cambiarCantidadPremio(index: number, delta: number): void {
+    const item = this.premios[index];
+    if (!item) return;
+    const actual = Math.max(1, Number(item.cantidad) || 1);
+    const nueva = actual + delta;
+    if (nueva >= 1) {
+      item.cantidad = nueva;
+    }
+  }
+
+  get totalPremiosGanadores(): number {
+    return this.premios.reduce((acc, p) => acc + Math.max(1, Math.round(Number(p.cantidad) || 1)), 0);
+  }
+
+  get premiosValidos(): PremioItem[] {
+    return this.premios
+      .map((p) => ({
+        titulo: String(p.titulo || '').trim(),
+        cantidad: Math.max(1, Math.round(Number(p.cantidad) || 1))
+      }))
+      .filter((p) => p.titulo.length > 0);
+  }
+
+  get minFechaProgramada(): string {
+    const now = new Date();
+    // 2 minutes in the future buffer
+    now.setMinutes(now.getMinutes() + 2);
+    return this.aInputLocal(now);
+  }
+
+  validarFechaProgramada(): boolean {
+    if (!this.programar) {
+      this.errorFecha = '';
+      return true;
+    }
+    if (!this.programadoPara) {
+      this.errorFecha = 'Selecciona la fecha y hora de publicación.';
+      return false;
+    }
+    const fecha = new Date(this.programadoPara);
+    if (isNaN(fecha.getTime())) {
+      this.errorFecha = 'La fecha y hora de programación no es válida.';
+      return false;
+    }
+    const ahora = new Date();
+    if (fecha.getTime() <= ahora.getTime()) {
+      this.errorFecha = 'La fecha y hora de publicación no puede ser en el pasado ni en la hora actual. Debe ser una hora futura.';
+      return false;
+    }
+    this.errorFecha = '';
+    return true;
+  }
+
+  ajustarHoras(horas: number): void {
+    const base = new Date();
+    base.setTime(base.getTime() + horas * 60 * 60 * 1000);
+    this.programadoPara = this.aInputLocal(base);
+    this.validarFechaProgramada();
   }
 
   private parsearLista(texto: string, deduplicar: boolean, quitarArroba = false): string[] {
-    const entradas = texto
+    const entradas = (texto || '')
       .split(/[,\n;]+/)
       .map((item) => {
         const entrada = item.trim();
@@ -150,11 +296,17 @@ export class SorteoExpressAdminComponent implements OnInit {
     this.cantidadGanadores = 1;
     this.premioTitulo = 'Premio principal';
     this.participantesTexto = '';
-    this.premiosTexto = 'Premio principal';
+    this.nuevoParticipante = '';
+    this.premios = [{ titulo: '', cantidad: 1 }];
+    this.premiosTexto = '';
+    this.errorFecha = '';
+    this.errorTitulo = '';
+    this.errorParticipantes = '';
+    this.errorPremios = '';
     this.programar = true;
-    this.programadoPara = this.aInputLocal(
-      new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString()
-    );
+    const fechaDefecto = new Date();
+    fechaDefecto.setHours(fechaDefecto.getHours() + 2);
+    this.programadoPara = this.aInputLocal(fechaDefecto);
     this.fuentes = [];
     this.ganadores = [];
     this.seed = '';
@@ -186,9 +338,22 @@ export class SorteoExpressAdminComponent implements OnInit {
     this.descripcion = sorteo.descripcion || '';
     this.cantidadGanadores = sorteo.cantidad_ganadores || 1;
     this.premioTitulo = sorteo.premios?.[0]?.titulo || 'Premio principal';
-    this.premiosTexto = (sorteo.premios || [])
-      .flatMap((premio: any) => Array(Math.max(1, Number(premio.cantidad) || 1)).fill(premio.titulo))
-      .join('\n') || this.premioTitulo;
+
+    if (Array.isArray(sorteo.premios) && sorteo.premios.length > 0) {
+      this.premios = sorteo.premios.map((p: any) => ({
+        titulo: p.titulo || 'Premio',
+        cantidad: Math.max(1, Number(p.cantidad) || 1)
+      }));
+    } else if (sorteo.premio_titulo) {
+      this.premios = [{ titulo: sorteo.premio_titulo, cantidad: sorteo.cantidad_ganadores || 1 }];
+    } else {
+      this.premios = [{ titulo: 'Premio principal', cantidad: 1 }];
+    }
+
+    this.premiosTexto = this.premios
+      .flatMap((p) => Array(p.cantidad).fill(p.titulo))
+      .join('\n');
+
     const participantesManuales = Array.isArray(sorteo.participantes_manuales)
       ? sorteo.participantes_manuales
       : [];
@@ -199,6 +364,12 @@ export class SorteoExpressAdminComponent implements OnInit {
       .map((participante: any) => participante.nombre || participante.username || '')
       .filter(Boolean)
       .join('\n');
+    this.nuevoParticipante = '';
+    this.errorFecha = '';
+    this.errorTitulo = '';
+    this.errorParticipantes = '';
+    this.errorPremios = '';
+
     this.programar = Boolean(sorteo.programado_para);
     this.programadoPara = sorteo.programado_para ? this.aInputLocal(sorteo.programado_para) : '';
     this.fuentes = sorteo.fuentes || [];
@@ -242,49 +413,64 @@ export class SorteoExpressAdminComponent implements OnInit {
   }
 
   irPaso2(): void {
+    this.errorParticipantes = '';
     if (!this.participantesIngresados.length) {
-      this.toastr.warning('Ingresa al menos un participante para continuar');
+      this.errorParticipantes = 'Ingresa al menos un participante para continuar';
+      this.toastr.warning(this.errorParticipantes);
       return;
     }
     this.paso = 2;
   }
 
   async guardarConfiguracion(): Promise<void> {
+    this.errorTitulo = '';
+    this.errorParticipantes = '';
+    this.errorPremios = '';
+    this.errorFecha = '';
+
     const participantes = this.participantesIngresados;
-    const premios = this.premiosIngresados;
     if (!participantes.length) {
-      this.toastr.warning('Ingresa al menos un participante');
+      this.errorParticipantes = 'Ingresa al menos un participante';
+      this.toastr.warning(this.errorParticipantes);
       this.paso = 1;
       return;
     }
     if (!this.titulo.trim()) {
-      this.toastr.warning('Escribe un título para el sorteo');
+      this.errorTitulo = 'Escribe un título para el sorteo';
+      this.toastr.warning(this.errorTitulo);
       return;
     }
+
+    const premios = this.premiosValidos;
     if (!premios.length) {
-      this.toastr.warning('Ingresa al menos un premio');
+      this.errorPremios = 'Ingresa al menos un premio con título';
+      this.toastr.warning(this.errorPremios);
       return;
     }
-    if (premios.length > participantes.length) {
-      this.toastr.warning('No puede haber más premios que participantes');
+
+    const totalGanadores = this.totalPremiosGanadores;
+    if (totalGanadores > participantes.length) {
+      this.errorPremios = `Tienes ${totalGanadores} ganadores configurados en premios, pero solo ${participantes.length} participantes. No puede haber más ganadores que participantes.`;
+      this.toastr.warning(this.errorPremios);
       return;
     }
-    if (this.programar && !this.programadoPara) {
-      this.toastr.warning('Elige la fecha y hora de programación');
+
+    if (this.programar && !this.validarFechaProgramada()) {
+      this.toastr.error(this.errorFecha || 'La fecha de publicación no puede ser en el pasado.');
       return;
     }
 
     this.guardando = true;
     const estabaEditando = Boolean(this.editandoId);
-    this.cantidadGanadores = premios.length;
-    this.premioTitulo = premios[0];
+    this.cantidadGanadores = totalGanadores;
+    this.premioTitulo = premios[0]?.titulo || 'Premio principal';
 
     const payload = {
       titulo: this.titulo.trim(),
       descripcion: this.descripcion.trim(),
       cantidad_ganadores: this.cantidadGanadores,
       premio_titulo: this.premioTitulo,
-      premios: premios.map((titulo) => ({ titulo, cantidad: 1 })),
+      premios: premios.map((p) => ({ titulo: p.titulo, cantidad: p.cantidad })),
       participantes_manuales: participantes.map((nombre) => ({
         username: nombre,
         nombre,
@@ -300,9 +486,25 @@ export class SorteoExpressAdminComponent implements OnInit {
         ? await firstValueFrom(this.service.editar(this.editandoId as string, payload))
         : await firstValueFrom(this.service.crear(payload));
 
-      if (res?.sorteo) this.cargarEnFormulario(res.sorteo);
+      if (res?.sorteo) {
+        this.cargarEnFormulario(res.sorteo);
 
-      this.toastr.success(estabaEditando ? 'Sorteo actualizado' : 'Sorteo express creado');
+        // Si no se programó a futuro, sortear de inmediato para que los ganadores aparezcan de una vez
+        if (!this.programar) {
+          try {
+            const drawRes: any = await firstValueFrom(
+              this.service.obtenerGanadores(res.sorteo.id, { forzar: true })
+            );
+            if (drawRes?.ganadores) {
+              this.ganadores = drawRes.ganadores;
+              this.seed = drawRes.seed || '';
+              if (drawRes.sorteo) this.sorteoActual = drawRes.sorteo;
+            }
+          } catch {}
+        }
+      }
+
+      this.toastr.success(estabaEditando ? 'Sorteo actualizado' : 'Sorteo express guardado');
       this.paso = 3;
       this.cargarSorteos();
     } catch (error: any) {
@@ -324,14 +526,9 @@ export class SorteoExpressAdminComponent implements OnInit {
       return;
     }
 
-    if (this.fechaProgramadaFutura && !this.forzar) {
-      this.toastr.warning('El sorteo aún no llega a su fecha programada. Marca "Forzar" si quieres sortear ahora.');
-      return;
-    }
-
     Swal.fire({
-      title: '¿Sortear premios?',
-      html: `Se elegirán <b>${this.cantidadGanadores}</b> ganador(es) entre <b>${this.participantesTotales}</b> participantes de la lista cerrada.`,
+      title: '¿Sortear premios ahora?',
+      html: `Se elegirán <b>${this.cantidadGanadores}</b> ganador(es) entre <b>${this.participantesTotales}</b> participantes de la lista.`,
       icon: 'question',
       showCancelButton: true,
       confirmButtonText: 'Sí, sortear',
@@ -340,7 +537,7 @@ export class SorteoExpressAdminComponent implements OnInit {
       if (!result.isConfirmed) return;
 
       this.sorteando = true;
-      this.service.obtenerGanadores(this.editandoId as string, { forzar: this.forzar }).subscribe({
+      this.service.obtenerGanadores(this.editandoId as string, { forzar: true }).subscribe({
         next: (res: any) => {
           this.sorteando = false;
           this.ganadores = res.ganadores || [];
@@ -401,8 +598,8 @@ export class SorteoExpressAdminComponent implements OnInit {
     }
   }
 
-  private aInputLocal(iso: string): string {
-    const d = new Date(iso);
+  private aInputLocal(dateOrIso: Date | string): string {
+    const d = typeof dateOrIso === 'string' ? new Date(dateOrIso) : dateOrIso;
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }

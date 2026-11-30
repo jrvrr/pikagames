@@ -16,7 +16,7 @@
         class="express-cover"
         [style.background-image]="portada(s) ? 'url(' + portada(s) + ')' : null"
         [class.no-image]="!portada(s)">
-        <span class="express-status" [ngClass]="'st-' + s.estado">{{ estadoTexto(s.estado, s.lista_cerrada) }}</span>
+        <span class="express-status" [ngClass]="'st-' + (s.ganadores?.length ? 'finalizado' : s.estado)">{{ estadoTexto(s) }}</span>
         <span class="express-count">{{ s.lista_cerrada ? 'Lista cerrada' : (s.total_fuentes + ' publicación(es)') }}</span>
       </div>
 
@@ -41,30 +41,34 @@
 
         <div class="express-schedule" *ngIf="s.programado_para">
           <span class="material-icons">schedule</span>
-          {{ s.lista_cerrada ? (s.estado === 'programado' ? 'Se publica' : 'Publicado el') : 'Programado para' }}
+          {{ (s.ganadores?.length || s.estado === 'finalizado') ? 'Sorteado el' : 'Se sortea el' }}
           {{ s.programado_para | date:'dd/MM/yyyy HH:mm' }}
         </div>
 
         <div class="winners-preview" *ngIf="s.ganadores?.length">
-          <span class="material-icons">military_tech</span>
-          <span *ngFor="let g of s.ganadores.slice(0, 3)" class="winner-chip">&#64;{{ g.username }}</span>
-          <span *ngIf="s.ganadores.length > 3" class="winner-more">+{{ s.ganadores.length - 3 }}</span>
+          <span class="material-icons">emoji_events</span>
+          <div class="winner-chips-group">
+            <span *ngFor="let g of s.ganadores.slice(0, 3)" class="winner-chip">
+              🏆 {{ g.nombre || g.username }} ({{ g.premio }})
+            </span>
+            <span *ngIf="s.ganadores.length > 3" class="winner-more">+{{ s.ganadores.length - 3 }} más</span>
+          </div>
         </div>
 
         <div class="express-actions">
           <button
             class="brutal-btn action-primary"
-            *ngIf="!s.lista_cerrada && s.estado !== 'finalizado' && s.estado !== 'cerrado'"
+            *ngIf="!s.lista_cerrada && s.estado !== 'finalizado' && s.estado !== 'cerrado' && !s.ganadores?.length"
             (click)="abrirParticipar(s)">
             Quiero participar
           </button>
-          <span class="closed-list-note" *ngIf="s.lista_cerrada">Participantes definidos por el organizador</span>
+          <span class="closed-list-note" *ngIf="s.lista_cerrada && !s.ganadores?.length">Participantes definidos por el organizador</span>
 
           <button
-            class="brutal-btn action-winners"
+            class="brutal-btn action-winners highlight-winner-btn"
             *ngIf="s.ganadores?.length"
             (click)="abrirGanadores(s)">
-            Ver ganadores
+            <span class="material-icons">emoji_events</span> Ver ganadores
           </button>
 
           <a
