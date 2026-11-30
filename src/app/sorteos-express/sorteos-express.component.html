@@ -49,7 +49,7 @@
           <span class="material-icons">emoji_events</span>
           <div class="winner-chips-group">
             <span *ngFor="let g of s.ganadores.slice(0, 3)" class="winner-chip">
-              🏆 {{ g.nombre || g.username }} ({{ g.premio }})
+               {{ g.nombre || g.username }} ({{ g.premio }})
             </span>
             <span *ngIf="s.ganadores.length > 3" class="winner-more">+{{ s.ganadores.length - 3 }} más</span>
           </div>

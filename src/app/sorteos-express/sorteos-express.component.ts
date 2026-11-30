@@ -26,6 +26,8 @@ export class SorteosExpressComponent implements OnInit, OnDestroy {
   private revealTimer: ReturnType<typeof setTimeout> | null = null;
 
   intervalPoll: any = null;
+  private sorteosEnProceso = new Set<string>();
+  private ultimoIntentoAutomatico = new Map<string, number>();
 
   constructor(
     private service: SorteosExpressService,
@@ -60,9 +62,10 @@ export class SorteosExpressComponent implements OnInit, OnDestroy {
   cargarSilencioso(): void {
     this.service.publicos().subscribe({
       next: (res: any) => {
-        if (res?.sorteos) {
-          this.sorteos = res.sorteos;
-        }
+        this.sorteos = res?.sorteos || [];
+        this.ordenarSorteosRecientesPrimero();
+        this.intentarSortearProgramados();
+        this.mostrarUltimoSorteoGanador();
       }
     });
   }
@@ -72,7 +75,9 @@ export class SorteosExpressComponent implements OnInit, OnDestroy {
     this.service.publicos().subscribe({
       next: (res: any) => {
         this.sorteos = res.sorteos || [];
+        this.ordenarSorteosRecientesPrimero();
         this.cargando = false;
+        this.intentarSortearProgramados();
         this.mostrarUltimoSorteoGanador();
       },
       error: () => {
@@ -82,10 +87,61 @@ export class SorteosExpressComponent implements OnInit, OnDestroy {
     });
   }
 
+  private ordenarSorteosRecientesPrimero(): void {
+    const fechaOrden = (sorteo: any): number => {
+      const fecha = new Date(sorteo.programado_para || sorteo.created_at || 0).getTime();
+      return Number.isFinite(fecha) ? fecha : 0;
+    };
+    this.sorteos.sort((a, b) => fechaOrden(b) - fechaOrden(a));
+  }
+
+  private intentarSortearProgramados(): void {
+    const ahora = Date.now();
+    for (const sorteo of this.sorteos) {
+      const fechaProgramada = sorteo.programado_para
+        ? new Date(sorteo.programado_para).getTime()
+        : NaN;
+      if (
+        !sorteo.id ||
+        !Number.isFinite(fechaProgramada) ||
+        fechaProgramada > ahora ||
+        sorteo.ganadores?.length ||
+        sorteo.estado === 'finalizado' ||
+        this.sorteosEnProceso.has(sorteo.id) ||
+        ahora - (this.ultimoIntentoAutomatico.get(sorteo.id) || 0) < 60000
+      ) {
+        continue;
+      }
+
+      this.ultimoIntentoAutomatico.set(sorteo.id, ahora);
+      this.sorteosEnProceso.add(sorteo.id);
+      this.service.obtenerGanadores(sorteo.id).subscribe({
+        next: (res: any) => {
+          const ganadores = res?.ganadores || [];
+          this.sorteos = this.sorteos.map((item) =>
+            item.id === sorteo.id
+              ? { ...item, ...(res.sorteo || {}), ganadores, seed: res.seed || '' }
+              : item
+          );
+          this.sorteosEnProceso.delete(sorteo.id);
+          if (ganadores.length) {
+            this.mostrarUltimoSorteoGanador();
+          } else {
+            this.toastr.error('La API no devolvió ganadores para el sorteo programado');
+          }
+        },
+        error: (error: any) => {
+          this.sorteosEnProceso.delete(sorteo.id);
+          this.toastr.error(error?.error?.error || 'No se pudieron elegir los ganadores automáticamente');
+        }
+      });
+    }
+  }
+
   estadoTexto(s: any): string {
     if (!s) return 'Próximamente';
     if (s.ganadores?.length || s.estado === 'finalizado') {
-      return 'Ganadores elegidos 🏆';
+      return 'Ganadores elegidos';
     }
     if (s.estado === 'programado' || (s.programado_para && new Date(s.programado_para).getTime() > Date.now())) {
       return 'Sorteo programado';

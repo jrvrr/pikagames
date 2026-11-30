@@ -26,7 +26,7 @@
       
       <div class="winners-list-compra">
         <div *ngFor="let g of ultimaRifaFinalizada.ganadores" class="ganador-item-compra brutal-card-mini">
-          <div class="ganador-avatar-compra">🏆</div>
+          <div class="ganador-avatar-compra"></div>
           <div class="ganador-details-compra">
             <span class="ganador-name-compra">{{ g.ganador_nombre }}</span>
             <span class="raffle-origin">En: {{ ultimaRifaFinalizada.nombre }}</span>
@@ -63,7 +63,7 @@
         <p class="desc">{{ rifa.descripcion }}</p>
 
         <div class="premios-section" *ngIf="rifa.premios && rifa.premios.length > 0">
-          <h4 class="premios-title">🏆 PREMIOS EN JUEGO</h4>
+          <h4 class="premios-title">PREMIOS EN JUEGO</h4>
           <div class="premios-grid">
             <div *ngFor="let premio of rifa.premios" class="premio-card">
               <div class="premio-badge">{{ premio.cantidad }}x</div>
