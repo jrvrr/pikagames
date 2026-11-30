@@ -1,12 +1,8 @@
-<!-- ============================================================ -->
-<!-- LISTA DE SORTEOS EXPRESS                                      -->
-<!-- ============================================================ -->
 <div class="express-admin" *ngIf="vista === 'lista'">
-
   <div class="express-header">
     <div>
       <h2>Sorteos Express</h2>
-      <p>Pega una o varias URLs de Instagram o Facebook, compara comentarios o likes y obtén ganadores.</p>
+      <p>Crea sorteos con tu propia lista de participantes, configura los premios y programa su publicación.</p>
     </div>
     <div class="header-actions">
       <button class="btn-ghost" (click)="cargarSorteos()" [disabled]="cargando">
@@ -22,10 +18,7 @@
     <span class="material-icons">tips_and_updates</span>
     <div>
       <strong>¿Cómo funciona?</strong>
-      <p>
-        Analizamos las publicaciones con Apify para traer la lista de comentarios. Si Instagram o Facebook
-        bloquean la lectura, puedes importar los comentarios manualmente. También puedes escribir los likes a mano.
-      </p>
+      <p>Pega los participantes, agrega un premio por ganador y programa cuándo se mostrará el sorteo. Los sorteos con lista cerrada se eliminan 24 horas después de su publicación.</p>
     </div>
   </div>
 
@@ -50,7 +43,7 @@
   <div class="empty-state" *ngIf="!cargando && sorteosFiltrados.length === 0">
     <span class="material-icons">auto_awesome</span>
     <h3>Sin sorteos express todavía</h3>
-    <p>Crea tu primer sorteo pegando la URL de una publicación de Instagram o Facebook.</p>
+    <p>Crea el primer sorteo pegando una lista de participantes.</p>
     <button class="btn-primary" (click)="nuevoSorteo()">Crear sorteo express</button>
   </div>
 
@@ -60,15 +53,19 @@
         class="card-cover"
         [style.background-image]="portadaSorteo(s) ? 'url(' + portadaSorteo(s) + ')' : null">
         <span class="status-badge" [ngClass]="'st-' + s.estado">{{ etiquetaEstado(s.estado) }}</span>
-        <span class="platform-badge">{{ s.total_fuentes }} publicación(es)</span>
+        <span class="platform-badge">{{ s.lista_cerrada ? 'Lista cerrada' : (s.total_fuentes + ' publicación(es)') }}</span>
       </div>
 
       <div class="card-body">
         <h3>{{ s.titulo }}</h3>
         <p class="card-desc">{{ s.descripcion || 'Sin descripción' }}</p>
-
         <div class="metrics">
-          <span><span class="material-icons">forum</span> {{ s.comentarios_total }} comentarios</span>
+          <span *ngIf="s.lista_cerrada">
+            <span class="material-icons">groups</span> {{ s.participantes_total }} participantes
+          </span>
+          <span *ngIf="!s.lista_cerrada">
+            <span class="material-icons">forum</span> {{ s.comentarios_total }} comentarios
+          </span>
           <span><span class="material-icons">emoji_events</span> {{ s.cantidad_ganadores }} ganador(es)</span>
         </div>
 
@@ -94,24 +91,18 @@
   </div>
 </div>
 
-<!-- ============================================================ -->
-<!-- ASISTENTE                                                     -->
-<!-- ============================================================ -->
 <div class="express-admin" *ngIf="vista === 'wizard'">
-
   <button class="back-link" (click)="volverLista()">
     <span class="material-icons">arrow_back</span> Volver a Sorteos Express
   </button>
 
   <div class="wizard-card">
-
-    <!-- Cabecera de pasos -->
     <div class="wizard-steps">
       <div class="wizard-progress" [style.width.%]="paso === 1 ? 33 : (paso === 2 ? 66 : 100)"></div>
       <button class="wizard-step" [class.active]="paso === 1" [class.done]="paso > 1" (click)="paso = 1">
-        <span class="step-dot">1</span> Elige el post
+        <span class="step-dot">1</span> Participantes
       </button>
-      <button class="wizard-step" [class.active]="paso === 2" [class.done]="paso > 2" (click)="fuentes.length && (paso = 2)">
+      <button class="wizard-step" [class.active]="paso === 2" [class.done]="paso > 2" (click)="participantesIngresados.length && (paso = 2)">
         <span class="step-dot">2</span> Configura el sorteo
       </button>
       <button class="wizard-step" [class.active]="paso === 3" (click)="editandoId && (paso = 3)">
@@ -119,320 +110,313 @@
       </button>
     </div>
 
-    <!-- ========================= PASO 1 ========================= -->
     <div class="wizard-body" *ngIf="paso === 1">
-      <p class="step-intro">
-        Pega la URL de la publicación. Puedes comparar hasta 5 publicaciones de Instagram o Facebook.
-      </p>
+      <div class="step-heading">
+        <h3 class="step-title">Lista de participantes</h3>
+        <p class="step-intro">Pega los nombres o usuarios inscritos, o agrégalos uno a uno. Puedes separarlos por saltos de línea, comas o punto y coma.</p>
+      </div>
 
-      <div class="url-list">
-        <div class="url-row" *ngFor="let u of urls; let i = index">
-          <span class="url-icon" [ngClass]="u.toLowerCase().includes('facebook') || u.toLowerCase().includes('fb.') ? 'fb' : 'ig'">
-            <span class="material-icons">{{ u.toLowerCase().includes('facebook') || u.toLowerCase().includes('fb.') ? 'thumb_up' : 'photo_camera' }}</span>
-          </span>
-          <input
-            type="text"
-            [(ngModel)]="urls[i]"
-            class="pro-input"
-            placeholder="https://www.instagram.com/p/… o https://www.facebook.com/…"
-            (keyup.enter)="analizarUrls()">
-          <button class="btn-remove-url" *ngIf="urls.length > 1" (click)="quitarUrl(i)" title="Quitar">
-            <span class="material-icons">close</span>
+      <!-- Agregar participante individual rápido -->
+      <div class="quick-add-box">
+        <label for="single-participant">Agregar participante individual:</label>
+        <div class="quick-add-row">
+          <div class="quick-input-wrap">
+            <span class="material-icons">person_add</span>
+            <input
+              id="single-participant"
+              type="text"
+              [(ngModel)]="nuevoParticipante"
+              (keydown.enter)="agregarNuevoParticipante()"
+              placeholder="Escribe un nombre o @usuario (ej. @carlos_23) y pulsa Enter"
+              class="pro-input input-lg">
+          </div>
+          <button class="btn-primary btn-add-single" type="button" (click)="agregarNuevoParticipante()">
+            <span class="material-icons">add</span> Agregar
           </button>
         </div>
       </div>
 
-      <div class="analyze-row">
-        <div class="limit-field">
-          <label>Máx. comentarios por post</label>
-          <input type="number" min="20" max="5000" [(ngModel)]="limite" class="pro-input">
+      <div class="participant-editor" [class.has-error]="errorParticipantes">
+        <div class="participant-editor-head">
+          <label for="participant-list">Pegar lista de participantes *</label>
+          <div class="head-badges">
+            <span class="badge-total">{{ totalEntradas | number }} líneas</span>
+            <span class="badge-unique">{{ participantesIngresados.length | number }} participantes únicos</span>
+            <span class="badge-dup" *ngIf="totalDuplicados > 0">{{ totalDuplicados }} repetidos omitidos</span>
+          </div>
         </div>
-        <button class="btn-add-url" (click)="agregarUrl()" *ngIf="urls.length < 5">
-          <span class="material-icons">add</span> Otra URL
-        </button>
-        <button class="btn-primary" (click)="analizarUrls()" [disabled]="analizando">
-          <span class="material-icons" *ngIf="!analizando">travel_explore</span>
-          <span class="spinner-xs" *ngIf="analizando"></span>
-          {{ analizando ? 'Analizando…' : 'Analizar publicaciones' }}
-        </button>
+
+        <textarea
+          id="participant-list"
+          rows="10"
+          [(ngModel)]="participantesTexto"
+          (ngModelChange)="errorParticipantes = ''"
+          class="pro-textarea participant-list-input"
+          placeholder="Pega aquí tu lista. Ejemplo:&#10;@usuario1&#10;@usuario2&#10;@usuario3&#10;Juan Pérez&#10;María López"></textarea>
+
+        <div class="participant-tools">
+          <div class="tools-left">
+            <button type="button" class="tool-btn" (click)="limpiarNumeracion()" [disabled]="!participantesTexto">
+              <span class="material-icons">format_list_numbered</span> Limpiar numeración (1., 2., etc.)
+            </button>
+            <button type="button" class="tool-btn" (click)="limpiarDuplicados()" [disabled]="totalDuplicados === 0">
+              <span class="material-icons">filter_alt</span> Eliminar repetidos
+            </button>
+          </div>
+          <button type="button" class="tool-btn danger" (click)="vaciarLista()" [disabled]="!participantesTexto">
+            <span class="material-icons">delete_sweep</span> Borrar todo
+          </button>
+        </div>
+
+        <div class="participant-editor-foot">
+          <span class="foot-note"><span class="material-icons">verified</span> Se eliminan duplicados y símbolos &#64; automáticamente</span>
+          <strong class="foot-count">{{ participantesIngresados.length | number }} participante(s) listo(s)</strong>
+        </div>
       </div>
 
-      <!-- Comparativa -->
-      <div class="compare-card" *ngIf="fuentes.length >= 2">
-        <div class="compare-head">
-          <div>
-            <h4>Comparativa de publicaciones</h4>
-            <p>La publicación con más {{ criterio === 'likes' ? 'likes' : 'comentarios' }} será la principal.</p>
-          </div>
-          <div class="compare-toggle">
-            <button [class.active]="criterio === 'comentarios'" (click)="criterio = 'comentarios'">Comentarios</button>
-            <button [class.active]="criterio === 'likes'" (click)="criterio = 'likes'">Likes</button>
-          </div>
-        </div>
-
-        <div class="compare-row" *ngFor="let f of fuentes">
-          <span class="cmp-name">{{ f.cuenta ? '@' + f.cuenta : (f.plataforma === 'facebook' ? 'Publicación FB' : 'Publicación IG') }}</span>
-          <div class="cmp-bar"><span [style.width.%]="barra(f)"></span></div>
-          <strong class="cmp-value">{{ score(f) | number }}</strong>
-          <span class="cmp-winner" *ngIf="f.id === fuenteGanadora?.id">Principal</span>
-          <span class="cmp-empty" *ngIf="f.id !== fuenteGanadora?.id"></span>
-        </div>
+      <div class="field-error" *ngIf="errorParticipantes">
+        <span class="material-icons">error</span>
+        <span>{{ errorParticipantes }}</span>
       </div>
 
-      <!-- Tarjetas de publicaciones -->
-      <div class="sources-grid" *ngIf="fuentes.length">
-        <div class="source-card" *ngFor="let f of fuentes">
-          <div class="source-image">
-            <img *ngIf="f.imagen_url" [src]="f.imagen_url" alt="Publicación" (error)="f.imagen_url = null">
-            <div class="source-placeholder" *ngIf="!f.imagen_url">
-              <span class="material-icons">{{ f.plataforma === 'facebook' ? 'thumb_up' : 'photo_camera' }}</span>
-            </div>
-            <span class="source-platform">{{ f.plataforma === 'facebook' ? 'Facebook' : (f.plataforma === 'instagram' ? 'Instagram' : 'No soportada') }}</span>
-          </div>
-
-          <div class="source-body">
-            <div class="source-top">
-              <span class="source-account">{{ f.cuenta ? '@' + f.cuenta : 'Cuenta no detectada' }}</span>
-              <span class="extract-state" [ngClass]="'ex-' + f.estado_extraccion">
-                <span class="spinner-xs" *ngIf="f.estado_extraccion === 'procesando'"></span>
-                {{ textoEstadoFuente(f) }}
-              </span>
-            </div>
-
-            <a class="source-url" [href]="f.url" target="_blank" rel="noopener">{{ f.url }}</a>
-
-            <div class="source-counts">
-              <div>
-                <strong>{{ f.comentarios_count || 0 }}</strong>
-                <span>comentarios</span>
-              </div>
-              <div>
-                <strong>{{ f.likes_count === null ? '—' : (f.likes_count | number) }}</strong>
-                <span>likes</span>
-              </div>
-            </div>
-
-            <p class="source-message" *ngIf="f.error_extraccion">{{ f.error_extraccion }}</p>
-            <p class="source-message soft" *ngIf="!f.error_extraccion && f.estado_extraccion === 'procesando'">
-              Apify está leyendo los comentarios. Esto puede tardar hasta un minuto.
-            </p>
-
-            <div class="source-actions">
-              <button class="chip-btn" (click)="reintentarFuente(f)" [disabled]="f.estado_extraccion === 'procesando'">
-                <span class="material-icons">refresh</span> Reintentar
-              </button>
-              <button class="chip-btn" (click)="actualizarLikes(f)" [disabled]="f.estado_extraccion === 'procesando'">
-                <span class="material-icons">favorite_border</span> Likes
-              </button>
-              <button class="chip-btn" (click)="abrirManual(f)">
-                <span class="material-icons">upload_file</span> Importar
-              </button>
-              <button class="chip-btn danger" (click)="quitarFuente(f)">
-                <span class="material-icons">delete_outline</span> Quitar
-              </button>
-            </div>
-
-            <div class="manual-box" *ngIf="manualFuenteId === f.id">
-              <label>Comentarios manuales</label>
-              <p class="manual-hint">
-                Un usuario por línea. También acepta <code>usuario, nombre, comentario, likes</code>.
-              </p>
-              <textarea
-                rows="5"
-                [(ngModel)]="manualTexto"
-                class="pro-textarea"
-                placeholder="@usuario1&#10;@usuario2, Nombre, ¡Quiero participar!, 3"></textarea>
-
-              <div class="manual-likes">
-                <label>Likes del post (opcional)</label>
-                <input type="number" min="0" [(ngModel)]="manualLikes" class="pro-input">
-              </div>
-
-              <div class="manual-actions">
-                <button class="btn-secondary" (click)="manualFuenteId = null">Cancelar</button>
-                <button class="btn-primary" (click)="guardarManual(f)" [disabled]="manualGuardando">
-                  {{ manualGuardando ? 'Guardando…' : 'Guardar' }}
-                </button>
-              </div>
-            </div>
-          </div>
+      <!-- Vista previa de chips de participantes -->
+      <div class="participants-preview-box" *ngIf="participantesIngresados.length > 0">
+        <div class="preview-head">
+          <strong>Vista previa de participantes ingresados ({{ participantesIngresados.length }}):</strong>
+          <span class="preview-hint">Haz clic en la ✕ de cualquier tarjeta si deseas quitarla</span>
+        </div>
+        <div class="chips-list">
+          <span class="participant-chip" *ngFor="let p of participantesIngresados.slice(0, 40)">
+            <span class="chip-avatar">{{ p.substring(0, 1).toUpperCase() }}</span>
+            <span class="chip-name">{{ p }}</span>
+            <button type="button" class="chip-remove" (click)="eliminarParticipante(p)" title="Eliminar">&times;</button>
+          </span>
+          <span class="chip-more" *ngIf="participantesIngresados.length > 40">
+            +{{ participantesIngresados.length - 40 }} participantes más
+          </span>
         </div>
       </div>
 
       <div class="wizard-actions">
-        <button class="btn-secondary" (click)="volverLista()">Atrás</button>
-        <button class="btn-primary" (click)="irPaso2()">Siguiente</button>
+        <button class="btn-secondary btn-lg" (click)="volverLista()">Cancelar</button>
+        <button class="btn-primary btn-lg" (click)="irPaso2()">
+          Siguiente paso <span class="material-icons">arrow_forward</span>
+        </button>
       </div>
     </div>
 
-    <!-- ========================= PASO 2 ========================= -->
     <div class="wizard-body" *ngIf="paso === 2">
-      <p class="step-intro">Define el sorteo y elige dónde participar y cómo determinar la publicación principal.</p>
-
-      <div class="form-grid-2">
-        <div class="field-block">
-          <label>Título del sorteo *</label>
-          <input type="text" [(ngModel)]="titulo" class="pro-input" placeholder="Sorteo de @pika.switch">
-        </div>
-
-        <div class="field-block">
-          <label>Número de ganadores *</label>
-          <input type="number" min="1" [(ngModel)]="cantidadGanadores" class="pro-input">
-        </div>
+      <div>
+        <h3 class="step-title">Configura el sorteo</h3>
+        <p class="step-intro">Define el título, agrega los premios a sortear y programa la fecha y hora de publicación.</p>
       </div>
 
-      <div class="field-block">
-        <label>Descripción y reglas</label>
-        <textarea rows="3" [(ngModel)]="descripcion" class="pro-textarea" placeholder="Requisitos para participar, fecha del sorteo, etc."></textarea>
-      </div>
-
-      <div class="field-block">
-        <label>Nombre del premio</label>
-        <input type="text" [(ngModel)]="premioTitulo" class="pro-input" placeholder="Premio principal">
-      </div>
-
-      <div class="settings-grid">
-        <div class="setting-card">
-          <h4>¿Cómo elegimos la publicación principal?</h4>
-          <p>Compara todas las publicaciones usando una sola métrica.</p>
-          <div class="segmented">
-            <button [class.active]="criterio === 'comentarios'" (click)="criterio = 'comentarios'">
-              <span class="material-icons">forum</span> Por comentarios
-            </button>
-            <button [class.active]="criterio === 'likes'" (click)="criterio = 'likes'">
-              <span class="material-icons">favorite</span> Por likes
-            </button>
-          </div>
-          <small class="setting-explanation">
-            {{ criterio === 'comentarios'
-              ? 'La publicación con más comentarios será la principal.'
-              : 'La publicación con más likes será la principal.' }}
-          </small>
-        </div>
-
-        <div class="setting-card">
-          <h4>¿De dónde salen los participantes?</h4>
-          <p>Elige qué usuarios pueden aparecer en el sorteo.</p>
-          <div class="segmented">
-            <button [class.active]="modo === 'union'" (click)="modo = 'union'">
-              <span class="material-icons">groups</span> Todas las publicaciones
-            </button>
-            <button [class.active]="modo === 'ganadora'" (click)="modo = 'ganadora'">
-              <span class="material-icons">workspace_premium</span> Solo la principal
-            </button>
-          </div>
-          <small class="setting-explanation">
-            {{ modo === 'union'
-              ? 'Se reúnen los participantes de todas las publicaciones y se eliminan usuarios repetidos.'
-              : 'Solo se consideran los participantes de la publicación principal.' }}
-          </small>
-        </div>
-      </div>
-
-      <div class="switch-row">
-        <label class="switch">
-          <input type="checkbox" [(ngModel)]="programar">
-          <span class="slider"></span>
-        </label>
-        <div class="switch-text">
-          <strong>¿Quieres programar el sorteo?</strong>
-          <span>Los ganadores podrán elegirse a partir de la fecha indicada.</span>
-        </div>
+      <div class="field-block" [class.has-error]="errorTitulo">
+        <label>Título del sorteo *</label>
         <input
-          type="datetime-local"
-          [(ngModel)]="programadoPara"
-          class="pro-input schedule-input"
-          *ngIf="programar">
+          type="text"
+          [(ngModel)]="titulo"
+          (ngModelChange)="errorTitulo = ''"
+          class="pro-input input-lg"
+          placeholder="Ej. Gran Sorteo Navideño 2026">
+        <div class="field-error" *ngIf="errorTitulo">
+          <span class="material-icons">error</span>
+          <span>{{ errorTitulo }}</span>
+        </div>
       </div>
 
-      <!-- Resumen comparativo -->
-      <div class="compare-card compact" *ngIf="fuentes.length">
-        <div class="compare-head">
+      <div class="field-block">
+        <label>Descripción / Reglas del sorteo (opcional)</label>
+        <textarea
+          rows="3"
+          [(ngModel)]="descripcion"
+          class="pro-textarea"
+          placeholder="Escribe las instrucciones, requisitos o detalles adicionales..."></textarea>
+      </div>
+
+      <!-- SECCIÓN PREMIOS: PERMITE AGREGAR MÁS PREMIOS -->
+      <div class="prizes-section" [class.has-error]="errorPremios">
+        <div class="prizes-section-header">
           <div>
-            <h4>Comparativa actual</h4>
-            <p>{{ resumenParticipantes }}</p>
+            <h4 class="prizes-title">
+              <span class="material-icons">emoji_events</span> Premios a sortear *
+            </h4>
+            <p class="prizes-subtitle">Puedes agregar todos los premios que desees. Cada premio elegirá a sus propios ganadores.</p>
+          </div>
+          <div class="prizes-summary-badge">
+            <span class="material-icons">military_tech</span>
+            <strong>{{ totalPremiosGanadores }} ganador(es) en total</strong>
           </div>
         </div>
-        <div class="compare-row" *ngFor="let f of fuentes">
-          <span class="cmp-name">{{ f.cuenta ? '@' + f.cuenta : (f.plataforma === 'facebook' ? 'Publicación FB' : 'Publicación IG') }}</span>
-          <div class="cmp-bar"><span [style.width.%]="barra(f)"></span></div>
-          <strong class="cmp-value">{{ score(f) | number }}</strong>
-          <span class="cmp-winner" *ngIf="f.id === fuenteGanadora?.id">Principal</span>
-          <span class="cmp-empty" *ngIf="f.id !== fuenteGanadora?.id"></span>
+
+        <div class="prizes-list">
+          <div class="prize-card" *ngFor="let p of premios; let i = index">
+            <div class="prize-position-badge">
+              <span class="pos-num">#{{ i + 1 }}</span>
+              <span class="pos-lbl">Premio</span>
+            </div>
+
+            <div class="prize-inputs">
+              <div class="prize-title-input">
+                <label>Nombre del premio</label>
+                <input
+                  type="text"
+                  [(ngModel)]="p.titulo"
+                  (ngModelChange)="errorPremios = ''"
+                  class="pro-input input-lg"
+                  [placeholder]="'Ej. ' + (i === 0 ? 'PlayStation 5 o Nintendo Switch' : (i === 1 ? 'Tarjeta de regalo $1,000' : 'Audífonos Bluetooth'))">
+              </div>
+
+              <div class="prize-qty-box">
+                <label>Ganadores</label>
+                <div class="qty-stepper">
+                  <button type="button" class="stepper-btn" (click)="cambiarCantidadPremio(i, -1)" [disabled]="p.cantidad <= 1">−</button>
+                  <input
+                    type="number"
+                    min="1"
+                    [(ngModel)]="p.cantidad"
+                    class="stepper-input">
+                  <button type="button" class="stepper-btn" (click)="cambiarCantidadPremio(i, 1)">+</button>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class="btn-delete-prize"
+              (click)="eliminarPremio(i)"
+              [disabled]="premios.length <= 1"
+              title="Eliminar este premio">
+              <span class="material-icons">delete</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="prizes-actions">
+          <button type="button" class="btn-add-prize" (click)="agregarPremio()">
+            <span class="material-icons">add_circle</span> + Agregar otro premio
+          </button>
+        </div>
+
+        <div class="field-error" *ngIf="errorPremios">
+          <span class="material-icons">error</span>
+          <span>{{ errorPremios }}</span>
+        </div>
+      </div>
+
+      <!-- SECCIÓN PROGRAMACIÓN DE FECHA PÚBLICA CON VALIDACIÓN ESTRICTA -->
+      <div class="schedule-config-card" [class.has-error]="errorFecha">
+        <div class="schedule-head">
+          <div class="schedule-icon-wrap">
+            <span class="material-icons">schedule</span>
+          </div>
+          <div class="schedule-text">
+            <strong>Programar fecha de publicación</strong>
+            <span>¿Cuándo se mostrará públicamente el sorteo? Debe ser en fecha y hora futura.</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" [(ngModel)]="programar" (change)="validarFechaProgramada()">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="schedule-body" *ngIf="programar">
+          <div class="schedule-picker-row">
+            <div class="picker-wrap">
+              <label>Fecha y hora de publicación programada *</label>
+              <input
+                type="datetime-local"
+                [(ngModel)]="programadoPara"
+                [min]="minFechaProgramada"
+                (ngModelChange)="validarFechaProgramada()"
+                class="pro-input schedule-input input-lg">
+            </div>
+
+            <div class="schedule-shortcuts">
+              <span class="shortcuts-lbl">Atajos rápidos:</span>
+              <div class="shortcuts-btns">
+                <button type="button" class="chip-shortcut" (click)="ajustarHoras(1)">+1 hora</button>
+                <button type="button" class="chip-shortcut" (click)="ajustarHoras(2)">+2 horas</button>
+                <button type="button" class="chip-shortcut" (click)="ajustarHoras(4)">+4 horas</button>
+                <button type="button" class="chip-shortcut" (click)="ajustarHoras(24)">Mañana a esta hora</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="field-error error-date-banner" *ngIf="errorFecha">
+            <span class="material-icons">warning</span>
+            <span>{{ errorFecha }}</span>
+          </div>
+
+          <div class="schedule-note" *ngIf="!errorFecha && programadoPara">
+            <span class="material-icons">info</span>
+            <span>El sorteo se publicará automáticamente el <strong>{{ programadoPara | date:'EEEE d MMMM, yyyy \a \l\a\s HH:mm' }}</strong>.</span>
+          </div>
+        </div>
+
+        <div class="schedule-immediate-note" *ngIf="!programar">
+          <span class="material-icons">bolt</span>
+          <span>Publicación inmediata: El sorteo estará disponible de inmediato en la sección pública sin esperar fecha futura.</span>
         </div>
       </div>
 
       <div class="participants-strip">
-        <span class="material-icons">groups</span>
-        <strong>{{ participantesTotales | number }}</strong> participantes únicos detectados en {{ fuentes.length }} publicación(es)
+        <div class="strip-item">
+          <span class="material-icons">groups</span>
+          <strong>{{ participantesIngresados.length | number }}</strong> participantes listos
+        </div>
+        <span class="strip-divider">·</span>
+        <div class="strip-item">
+          <span class="material-icons">emoji_events</span>
+          <strong>{{ totalPremiosGanadores | number }}</strong> ganador(es) a elegir
+        </div>
       </div>
 
       <div class="wizard-actions">
-        <button class="btn-secondary" (click)="paso = 1">Atrás</button>
-        <button class="btn-primary" (click)="guardarConfiguracion()" [disabled]="guardando">
+        <button class="btn-secondary btn-lg" (click)="paso = 1">
+          <span class="material-icons">arrow_back</span> Atrás
+        </button>
+        <button class="btn-primary btn-lg" (click)="guardarConfiguracion()" [disabled]="guardando">
           <span class="spinner-xs" *ngIf="guardando"></span>
-          {{ guardando ? 'Guardando…' : 'Siguiente' }}
+          {{ guardando ? 'Guardando…' : (editandoId ? 'Guardar cambios' : 'Publicar / Guardar sorteo') }}
         </button>
       </div>
     </div>
 
-    <!-- ========================= PASO 3 ========================= -->
     <div class="wizard-body" *ngIf="paso === 3">
       <p class="step-intro">{{ titulo }}</p>
 
       <div class="summary-grid">
         <div class="summary-card">
-          <span class="material-icons">forum</span>
-          <strong>{{ totalComentarios | number }}</strong>
-          <span>comentarios analizados</span>
-        </div>
-        <div class="summary-card">
           <span class="material-icons">groups</span>
           <strong>{{ participantesTotales | number }}</strong>
-          <span>participantes únicos</span>
+          <span>participantes en la lista</span>
         </div>
         <div class="summary-card">
           <span class="material-icons">emoji_events</span>
           <strong>{{ cantidadGanadores }}</strong>
-          <span>ganadores</span>
+          <span>premios / ganadores</span>
         </div>
         <div class="summary-card">
           <span class="material-icons">schedule</span>
           <strong>{{ sorteoActual?.programado_para ? (sorteoActual.programado_para | date:'dd/MM HH:mm') : 'Ahora' }}</strong>
-          <span>{{ sorteoActual?.programado_para ? 'programado' : 'sin programar' }}</span>
-        </div>
-      </div>
-
-      <div class="compare-card compact" *ngIf="fuentes.length">
-        <div class="compare-head">
-          <div>
-            <h4>{{ modo === 'union' ? 'Participantes de todas las publicaciones' : 'Participantes de la publicación principal' }}</h4>
-            <p>Comparando por {{ criterio === 'likes' ? 'likes' : 'comentarios' }}.</p>
-          </div>
-        </div>
-        <div class="compare-row" *ngFor="let f of fuentes">
-          <span class="cmp-name">{{ f.cuenta ? '@' + f.cuenta : f.plataforma }}</span>
-          <div class="cmp-bar"><span [style.width.%]="barra(f)"></span></div>
-          <strong class="cmp-value">{{ score(f) | number }}</strong>
-          <span class="cmp-winner" *ngIf="f.id === fuenteGanadora?.id">Principal</span>
-          <span class="cmp-empty" *ngIf="f.id !== fuenteGanadora?.id"></span>
+          <span>{{ fechaProgramadaFutura ? 'publicación programada' : 'publicado' }}</span>
         </div>
       </div>
 
       <div class="info-banner" *ngIf="fechaProgramadaFutura">
         <span class="material-icons">schedule</span>
         <p>
-          Este sorteo está programado para el
-          <strong>{{ sorteoActual.programado_para | date:'dd/MM/yyyy HH:mm' }}</strong>.
-          Puedes esperar a esa fecha o forzar el sorteo ahora.
+          El sorteo se publicará el
+          <strong>{{ sorteoActual?.programado_para | date:'dd/MM/yyyy HH:mm' }}</strong>.
+          Podrás elegir los ganadores a partir de esa hora.
         </p>
       </div>
 
       <label class="force-row" *ngIf="fechaProgramadaFutura">
-        <input type="checkbox" [(ngModel)]="forzar"> Forzar selección antes de la fecha programada
+        <input type="checkbox" [(ngModel)]="forzar"> Permitir sortear antes de la fecha programada
       </label>
 
-      <!-- Ganadores -->
       <div class="winners-panel" *ngIf="ganadores.length">
         <div class="winners-head">
           <div>
@@ -451,34 +435,26 @@
 
         <div class="winner-row" *ngFor="let g of ganadores">
           <span class="winner-position">#{{ g.posicion }}</span>
-          <img
-            class="winner-avatar"
-            *ngIf="g.avatar"
-            [src]="g.avatar"
-            alt="avatar"
-            (error)="g.avatar = null">
-          <span class="winner-avatar placeholder" *ngIf="!g.avatar">
-            {{ (g.nombre || g.username || '?').substring(0, 1).toUpperCase() }}
-          </span>
+          <span class="winner-avatar placeholder">{{ (g.nombre || g.username || '?').substring(0, 1).toUpperCase() }}</span>
           <div class="winner-info">
-            <strong>&#64;{{ g.username }}</strong>
-            <span>{{ g.nombre }}</span>
-            <p *ngIf="g.comentario">“{{ g.comentario }}”</p>
+            <strong>{{ participanteGanador(g) }}</strong>
+            <p *ngIf="g.comentario">{{ g.comentario }}</p>
           </div>
           <span class="winner-prize">{{ g.premio }}</span>
         </div>
       </div>
 
       <div class="draw-cta" *ngIf="!ganadores.length">
+        <button class="slot-machine-btn" (click)="obtenerGanadores()" [disabled]="sorteando">
+          <img src="file:///C:/Users/jerry/.gemini/antigravity/brain/6adc3edb-1257-4770-ac30-9a58a5cf18d0/.user_uploaded/media_1796017176640_5ca6fb89.png" alt="Slot machine" style="width:24px;height:24px;"/>
+        </button>
+
         <span class="material-icons">casino</span>
         <h3>Todo listo para sortear</h3>
-        <p>
-          Se elegirán {{ cantidadGanadores }} ganador(es) entre {{ participantesTotales }} participantes.
-          El resultado usa una semilla verificable y queda guardado.
-        </p>
+        <p>Se elegirá un ganador por premio entre {{ participantesTotales }} participantes. Los ganadores quedarán guardados.</p>
         <button class="btn-draw" (click)="obtenerGanadores()" [disabled]="sorteando || !editandoId">
           <span class="spinner-xs" *ngIf="sorteando"></span>
-          {{ sorteando ? 'Sorteando…' : 'Obtener ganadores' }}
+          {{ sorteando ? 'Sorteando…' : 'Sortear premios' }}
         </button>
       </div>
 

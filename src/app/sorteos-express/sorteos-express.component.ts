@@ -25,6 +25,8 @@ export class SorteosExpressComponent implements OnInit, OnDestroy {
   revelandoGanadores = false;
   private revealTimer: ReturnType<typeof setTimeout> | null = null;
 
+  intervalPoll: any = null;
+
   constructor(
     private service: SorteosExpressService,
     private authService: AuthService,
@@ -39,12 +41,30 @@ export class SorteosExpressComponent implements OnInit, OnDestroy {
       this.form.nombre = usuario.nombre || '';
       this.form.correo = usuario.correo || '';
     }
+
+    // Actualizar periódicamente para que los ganadores aparezcan cuando llegue la hora programada
+    this.intervalPoll = setInterval(() => {
+      this.cargarSilencioso();
+    }, 15000);
   }
 
   ngOnDestroy(): void {
     if (this.revealTimer) {
       clearTimeout(this.revealTimer);
     }
+    if (this.intervalPoll) {
+      clearInterval(this.intervalPoll);
+    }
+  }
+
+  cargarSilencioso(): void {
+    this.service.publicos().subscribe({
+      next: (res: any) => {
+        if (res?.sorteos) {
+          this.sorteos = res.sorteos;
+        }
+      }
+    });
   }
 
   cargar(): void {
@@ -62,19 +82,21 @@ export class SorteosExpressComponent implements OnInit, OnDestroy {
     });
   }
 
-  estadoTexto(estado: string): string {
-    switch (estado) {
-      case 'activo':
-        return 'Participa ahora';
-      case 'programado':
-        return 'Programado';
-      case 'finalizado':
-        return 'Finalizado';
-      case 'cerrado':
-        return 'Cerrado';
-      default:
-        return 'Próximamente';
+  estadoTexto(s: any): string {
+    if (!s) return 'Próximamente';
+    if (s.ganadores?.length || s.estado === 'finalizado') {
+      return 'Ganadores elegidos 🏆';
     }
+    if (s.estado === 'programado' || (s.programado_para && new Date(s.programado_para).getTime() > Date.now())) {
+      return 'Sorteo programado';
+    }
+    if (s.estado === 'activo') {
+      return s.lista_cerrada ? 'Sorteando ganadores…' : 'Participa ahora';
+    }
+    if (s.estado === 'cerrado') {
+      return 'Cerrado';
+    }
+    return 'Próximamente';
   }
 
   portada(s: any): string | null {
@@ -92,6 +114,10 @@ export class SorteosExpressComponent implements OnInit, OnDestroy {
   }
 
   abrirParticipar(s: any): void {
+    if (s.lista_cerrada) {
+      this.toastr.info('La lista de participantes ya está cerrada');
+      return;
+    }
     if (s.estado === 'finalizado' || s.estado === 'cerrado') {
       this.toastr.info('Este sorteo ya terminó');
       return;
@@ -169,7 +195,7 @@ export class SorteosExpressComponent implements OnInit, OnDestroy {
 
   copiarGanadores(s: any): void {
     const texto = (s.ganadores || [])
-      .map((g: any) => `${g.posicion}. @${g.username} — ${g.premio}`)
+      .map((g: any) => `${g.posicion}. ${this.participanteGanador(g)} — ${g.premio}`)
       .join('\n');
 
     if (navigator.clipboard?.writeText) {
@@ -178,5 +204,12 @@ export class SorteosExpressComponent implements OnInit, OnDestroy {
         () => this.toastr.error('No se pudo copiar')
       );
     }
+  }
+
+  participanteGanador(ganador: any): string {
+    const nombre = String(ganador?.nombre || ganador?.username || '');
+    if (ganador?.nombre && ganador.nombre === ganador.username) return nombre;
+    if (nombre.includes(' ')) return nombre;
+    return `@${ganador?.username || nombre}`;
   }
 }
